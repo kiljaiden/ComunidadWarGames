@@ -1,5 +1,5 @@
 ﻿<#
-  WG Sync 1.1 · Comunidad Wargames
+  WG Sync 1.2 · Comunidad Wargames
   Sube el roster y el banco de hermandad que anota el addon WG Roster a tus webs (Supabase).
 
   Cómo funciona:
@@ -42,7 +42,8 @@ function Leer-Roster($ruta) {
     if ($p.Count -lt 6 -or $p[0] -eq '') { continue }
     $cf = ''; if ($p.Count -ge 7) { $cf = $p[6].ToUpper() }
     $rf = ''; if ($p.Count -ge 8 -and $p[7] -match '^[A-Za-z]{2,16}$') { $rf = $p[7] }
-    [void]$lista.Add([ordered]@{ n = $p[0]; l = [int]$p[1]; c = $p[2]; r = $p[3]; ri = [int]$p[4]; o = [int]$p[5]; cf = $cf; rf = $rf })
+    $gs = 0; if ($p.Count -ge 9 -and $p[8] -match '^\d{1,5}$') { $gs = [int]$p[8] }
+    [void]$lista.Add([ordered]@{ n = $p[0]; l = [int]$p[1]; c = $p[2]; r = $p[3]; ri = [int]$p[4]; o = [int]$p[5]; cf = $cf; rf = $rf; gs = $gs })
   }
   return @{ gremio = $cab[1]; reino = $cab[2]; fecha = $cab[3]; lista = $lista }
 }

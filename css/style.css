@@ -738,3 +738,13 @@ footer .copy a{display:inline;padding:0;text-decoration:underline}
 .btn.discord:hover{background:#4752c4;border-color:#4752c4}
 .or-sep{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:13px;margin:14px 0}
 .or-sep::before,.or-sep::after{content:"";flex:1;height:1px;background:var(--line)}
+
+/* ===== Personajes del perfil ===== */
+.pjs{display:grid;gap:8px;margin:8px 0 14px}
+.pj{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px;border:1px solid var(--line);border-radius:8px}
+.pj small{color:var(--mute);flex:1}
+.pj-ed{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;display:grid;gap:8px}
+.pj-ed input{width:100%;min-width:0}
+.pj-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.row3{display:grid;grid-template-columns:1.3fr 1fr 1.3fr;gap:8px}
+@media(max-width:560px){.row3{grid-template-columns:1fr}}

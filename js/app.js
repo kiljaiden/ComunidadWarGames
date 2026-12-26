@@ -288,7 +288,7 @@
     const me = S.me;
     if (B.kind === 'claude') { modal(`<div class="mbody"><h3 style="font-size:24px">Tu cuenta</h3><p>${me ? `Estás dentro como <b>${esc(me.name)}</b> con tu cuenta de Claude.${me.isAdmin ? ' Puedes usar el Panel de control.' : ''}` : 'Abre esta página con tu cuenta de Claude para participar.'}</p><p class="note">Cuando publiques la web con Supabase, aquí aparecerá el registro de usuarios con correo y contraseña.</p>${me ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" data-myprof><i class="fa-solid fa-id-card"></i>Editar mi perfil</button><button class="btn" data-prof="${esc(me.id)}">Ver mi perfil</button></div>` : ''}</div>`, 'sm'); return; }
     if (me) {
-      const m = modal(`<div class="mbody"><h3 style="font-size:24px">Hola, ${esc(me.name)}</h3><p>${me.isAdmin ? 'Tienes permisos de administrador.' : 'Eres miembro de la comunidad.'}</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" data-myprof><i class="fa-solid fa-id-card"></i>Editar mi perfil</button><button class="btn" data-prof="${esc(me.id)}">Ver mi perfil</button><button class="btn ghost" id="outB"><i class="fa-solid fa-right-from-bracket"></i>Cerrar sesión</button></div></div>`, 'sm');
+      const m = modal(`<div class="mbody"><h3 style="font-size:24px">Hola, ${esc(me.name)}</h3><p>${me.isAdmin ? 'Tienes permisos de administrador.' : 'Eres miembro de la comunidad.'}</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" data-myprof><i class="fa-solid fa-id-card"></i>Editar nombre y personajes</button><button class="btn" data-prof="${esc(me.id)}">Ver mi perfil</button><button class="btn ghost" id="outB"><i class="fa-solid fa-right-from-bracket"></i>Cerrar sesión</button></div></div>`, 'sm');
       m.querySelector('#outB').onclick = async () => { await B.signOut(); closeModal(); toast('Sesión cerrada'); };
       return;
     }
@@ -474,7 +474,7 @@
   const where = () => ({ claude: 'la base de datos de esta página de Claude', supabase: 'tu base de datos Supabase', local: 'este navegador (modo demo)' }[B.kind]);
   function renderResumen(el) {
     const drafts = S.items.filter((i) => i.estado !== 'publicado');
-    const recent = S.items.slice().sort(byDate).slice(0, 6);
+    const recent = S.items.filter((i) => !i.deLauncher).sort(byDate).slice(0, 6);
     el.innerHTML = `<div class="ahead"><div><h2>Hola, ${esc(S.me.name)}</h2><p style="color:var(--mute);margin:0">Todo lo que cambies aquí se guarda en ${esc(where())} y aparece en la web al instante.</p></div></div>
       <div class="kpis">${Object.entries(TIPOS).map(([k, t]) => `<button class="kpi" data-tab="${k}" style="text-align:start;cursor:pointer;color:inherit"><i class="fa-solid ${t.icon}"></i><b>${S.items.filter((i) => i.tipo === k && i.estado === 'publicado').length}</b><span>${esc(t.n)} publicados</span></button>`).join('')}<div class="kpi"><i class="fa-regular fa-pen-to-square"></i><b>${drafts.length}</b><span>Borradores</span></div><div class="kpi"><i class="fa-solid fa-eye"></i><b>${fmtK(S.visitas)}</b><span>Visitas</span></div><div class="kpi"><i class="fa-solid fa-signal"></i><b>${S.peers.length || 1}</b><span>Viendo ahora</span></div><button class="kpi" data-tab="postulaciones" style="text-align:start;cursor:pointer;color:inherit"><i class="fa-solid fa-scroll"></i><b>${S.postus.filter((x) => x.estado === 'pendiente').length}</b><span>Postulaciones nuevas</span></button><button class="kpi" data-tab="galeria" style="text-align:start;cursor:pointer;color:inherit"><i class="fa-solid fa-images"></i><b>${S.envios.length}</b><span>Clips por revisar</span></button></div>
       <div class="panel-box"><h3 style="font-size:20px">Crear rápido</h3><div style="display:flex;gap:8px;flex-wrap:wrap">${Object.entries(TIPOS).map(([k, t]) => `<button class="btn sm" data-new="${k}"><i class="fa-solid fa-plus"></i>${esc(t.nuevo)}</button>`).join('')}</div></div>
@@ -487,7 +487,7 @@
   let listQ = '';
   function renderList(el, tipo) {
     const t = TIPOS[tipo]; const q = listQ.toLowerCase();
-    const list = S.items.filter((i) => i.tipo === tipo && (!q || String(i.titulo).toLowerCase().includes(q))).sort(tipo === 'episodio' ? (a, b) => (a.temporada || 1) - (b.temporada || 1) || (a.episodio || 0) - (b.episodio || 0) : byDate);
+    const list = S.items.filter((i) => i.tipo === tipo && !i.deLauncher && (!q || String(i.titulo).toLowerCase().includes(q))).sort(tipo === 'episodio' ? (a, b) => (a.temporada || 1) - (b.temporada || 1) || (a.episodio || 0) - (b.episodio || 0) : byDate);
     el.innerHTML = `<div class="ahead"><h2>${esc(t.n)}</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><input class="search" id="listQ" type="search" placeholder="Buscar" value="${esc(listQ)}" aria-label="Buscar"><button class="btn pri" data-new="${tipo}"><i class="fa-solid fa-plus"></i>${esc(t.nuevo)}</button></div></div>
       ${list.length ? itemTable(list, false) : `<div class="empty">No hay ${esc(t.n.toLowerCase())} todavía. Crea el primero con el botón de arriba.</div>`}`;
     const qi = $('listQ'); qi.oninput = () => { listQ = qi.value; const pos = qi.selectionStart; renderList(el, tipo); const n = $('listQ'); n.focus(); n.setSelectionRange(pos, pos); };
@@ -678,24 +678,67 @@
     const p = S.perfiles[uid] || {}; const b = badgesFor(uid); const mine = S.me && S.me.id === uid;
     modal(`<div class="mbody prof"><div class="phead">${avatarOf(uid, 'pav big')}<div><h2 style="margin:0">${esc(nm(uid))}</h2><p style="margin:4px 0 0;color:var(--mute)">${esc([p.clase, p.reino].filter(Boolean).join(' · ') || 'Miembro de la comunidad')}</p></div></div>
       ${p.bio ? `<p>${esc(p.bio)}</p>` : ''}
+      ${charList(p)}
       <div class="kpis" style="margin:14px 0"><div class="kpi"><b>${b.nums.d}</b><span>Descargas</span></div><div class="kpi"><b>${b.nums.e}</b><span>Valoraciones</span></div><div class="kpi"><b>${b.nums.as}</b><span>Eventos</span></div><div class="kpi"><b>${b.nums.co}</b><span>Comentarios</span></div></div>
       <h3 style="font-size:20px">Insignias</h3><div class="badges">${b.list.map(([ic, t, h, ok]) => `<div class="ins ${ok ? 'ok' : ''}" title="${esc(h)}"><i class="fa-solid ${ic}"></i><b>${esc(t)}</b><small>${ok ? 'Conseguida' : esc(h)}</small></div>`).join('')}</div>
       ${mine ? '<div style="margin-top:16px"><button class="btn pri" data-myprof><i class="fa-solid fa-pen"></i>Editar mi perfil</button></div>' : ''}</div>`);
   }
+  const NOM_CLASES = ['Guerrero', 'Paladín', 'Cazador', 'Pícaro', 'Sacerdote', 'Caballero de la Muerte', 'Chamán', 'Mago', 'Brujo', 'Druida'];
+  const CLASE_LAUNCHER = { war: 'Guerrero', pala: 'Paladín', caza: 'Cazador', picaro: 'Pícaro', sacer: 'Sacerdote', dk: 'Caballero de la Muerte', chaman: 'Chamán', mago: 'Mago', brujo: 'Brujo', druida: 'Druida' };
+  const MAX_PJ = 12;
+  /* El primer personaje es el principal. Los perfiles antiguos solo guardaban uno. */
+  function charsOf(p) {
+    if (Array.isArray(p.personajes) && p.personajes.length) return p.personajes.filter((c) => c && c.n).slice(0, MAX_PJ);
+    return p.personaje ? [{ n: p.personaje, c: p.clase || '', r: p.reino || '' }] : [];
+  }
+  function charList(p) {
+    const l = charsOf(p); if (!l.length) return '';
+    return `<h3 style="font-size:20px">Personajes</h3><div class="pjs">${l.map((c, i) => `<div class="pj"><b>${esc(c.n)}</b><small>${esc([c.c, c.e, c.gs ? 'GS ' + c.gs : '', c.r].filter(Boolean).join(' · '))}</small>${i === 0 ? '<span class="badge ice">Principal</span>' : ''}</div>`).join('')}</div>`;
+  }
   function editProfile() {
     if (!canAct()) return needLogin();
     const p = S.perfiles[S.me.id] || {};
-    const m = modal(`<div class="mbody"><h3 style="font-size:24px">Mi perfil de jugador</h3><form id="profF">
-      <div class="row2"><div class="field"><label for="pPj">Nombre del personaje</label><input id="pPj" maxlength="32" value="${esc(p.personaje || '')}" placeholder="${esc(S.me.name)}"></div><div class="field"><label for="pCl">Clase o especialidad</label><input id="pCl" maxlength="40" value="${esc(p.clase || '')}" placeholder="Ej.: Paladín Sagrado"></div></div>
-      <div class="field"><label for="pRe">Reino o juego principal</label><input id="pRe" maxlength="40" value="${esc(p.reino || '')}"></div>
+    let pjs = charsOf(p).map((c) => Object.assign({}, c)); if (!pjs.length) pjs = [{ n: '', c: '', r: '' }];
+    const m = modal(`<div class="mbody"><h3 style="font-size:24px">Mi perfil</h3><form id="profF" novalidate>
+      ${B.setName ? `<div class="field"><label for="pNo">Tu nombre en la web</label><input id="pNo" maxlength="32" value="${esc(S.me.name)}" autocomplete="nickname"></div>` : ''}
+      <div class="field"><label>Tus personajes</label><div id="pjL"></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn sm" id="pjAdd"><i class="fa-solid fa-plus"></i>Añadir personaje</button>${B.launcherChars ? '<button type="button" class="btn sm ghost" id="pjLa"><i class="fa-solid fa-download"></i>Traer del launcher</button>' : ''}</div></div>
       <div class="field"><label for="pAv">Avatar</label><div class="upl"><label class="btn sm"><i class="fa-solid fa-upload"></i>Subir imagen<input type="file" accept="image/*" id="pAvF" class="sr"></label><input id="pAv" value="${esc(p.avatar || '')}" placeholder="o pega un enlace https" style="flex:1;min-width:160px"></div></div>
       <div class="field"><label for="pBio">Biografía</label><textarea id="pBio" maxlength="300" rows="3">${esc(p.bio || '')}</textarea></div>
-      <p class="err" id="pErr"></p><button class="btn pri">Guardar perfil</button></form></div>`, 'sm');
-    m.querySelector('#pAvF').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; toast('Subiendo…'); try { m.querySelector('#pAv').value = await B.upload(f, 'avatares'); toast('Avatar listo'); } catch (x) { toast(x.message || 'No se pudo subir'); } };
-    m.querySelector('#profF').onsubmit = async (e) => {
-      e.preventDefault(); const g = (i) => m.querySelector(i).value.trim(); const av = g('#pAv');
-      if (av && !safeImg(av)) { m.querySelector('#pErr').textContent = 'El avatar debe ser un enlace https.'; return; }
-      try { await B.setDoc('perfiles', S.me.id, { personaje: g('#pPj'), clase: g('#pCl'), reino: g('#pRe'), avatar: av, bio: g('#pBio'), ts: Date.now(), nombre: extraName() }); closeModal(); toast('Perfil guardado'); } catch (x) { m.querySelector('#pErr').textContent = 'No se pudo guardar.'; }
+      <p class="err" id="pErr"></p><button class="btn pri" id="pOk">Guardar perfil</button></form></div>`);
+    const q = (s) => m.querySelector(s);
+    const leer = () => { pjs = [...m.querySelectorAll('.pj-ed')].map((r, i) => { const g = (k) => r.querySelector(`[data-pj="${k}"]`).value.trim(); return Object.assign({}, pjs[i], { n: g('n'), c: g('c'), e: g('e'), gs: +g('gs') || 0, r: g('r') }); }); };
+    const pintar = () => {
+      q('#pjL').innerHTML = pjs.map((c, i) => `<div class="pj-ed"><div class="pj-top">${i === 0 ? '<span class="badge ice">Principal</span>' : `<button type="button" class="btn sm ghost" data-pjup="${i}"><i class="fa-solid fa-star"></i>Hacer principal</button>`}<button type="button" class="btn sm ghost" data-pjdel="${i}" aria-label="Quitar personaje"><i class="fa-solid fa-trash-can"></i></button></div>
+        <div class="row2"><input data-pj="n" maxlength="32" placeholder="Nombre" aria-label="Nombre del personaje" value="${esc(c.n || '')}"><input data-pj="c" maxlength="40" list="pjCl" placeholder="Clase" aria-label="Clase" value="${esc(c.c || '')}"></div>
+        <div class="row3"><input data-pj="e" maxlength="30" placeholder="Especialización" aria-label="Especialización" value="${esc(c.e || '')}"><input data-pj="gs" type="number" min="0" max="9999" placeholder="GearScore" aria-label="GearScore" value="${c.gs ? esc(c.gs) : ''}"><input data-pj="r" maxlength="40" placeholder="Reino" aria-label="Reino" value="${esc(c.r || '')}"></div></div>`).join('') + `<datalist id="pjCl">${NOM_CLASES.map((c) => `<option value="${c}">`).join('')}</datalist>`;
+      q('#pjAdd').disabled = pjs.length >= MAX_PJ;
+    };
+    pintar();
+    q('#pjAdd').onclick = () => { leer(); if (pjs.length < MAX_PJ) pjs.push({ n: '', c: '', r: (pjs[0] || {}).r || '' }); pintar(); const l = m.querySelectorAll('[data-pj="n"]'); l[l.length - 1].focus(); };
+    q('#pjL').onclick = (e) => {
+      const up = e.target.closest('[data-pjup]'), del = e.target.closest('[data-pjdel]'); if (!up && !del) return; leer();
+      if (up) pjs.unshift(pjs.splice(+up.dataset.pjup, 1)[0]); else pjs.splice(+del.dataset.pjdel, 1);
+      if (!pjs.length) pjs = [{ n: '', c: '', r: '' }]; pintar();
+    };
+    if (q('#pjLa')) q('#pjLa').onclick = async () => {
+      leer(); let l = []; try { l = await B.launcherChars(); } catch (x) {}
+      const hay = new Set(pjs.map((c) => (c.n || '').toLowerCase())); let n = 0;
+      l.forEach((c) => { if (c && c.n && !hay.has(String(c.n).toLowerCase()) && pjs.filter((x) => x.n).length < MAX_PJ) { pjs = pjs.filter((x) => x.n); pjs.push({ n: String(c.n), c: CLASE_LAUNCHER[c.cls] || '', e: c.spec || '', gs: +c.gs || 0, r: '' }); hay.add(String(c.n).toLowerCase()); n++; } });
+      pintar(); toast(n ? `Personajes añadidos: ${n}. Pulsa Guardar.` : 'No hay personajes nuevos en el launcher');
+    };
+    q('#pAvF').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; toast('Subiendo…'); try { q('#pAv').value = await B.upload(f, 'avatares'); toast('Avatar listo'); } catch (x) { toast(x.message || 'No se pudo subir'); } };
+    q('#profF').onsubmit = async (e) => {
+      e.preventDefault(); leer(); const av = q('#pAv').value.trim(); const err = (t) => { q('#pErr').textContent = t; };
+      const nombre = q('#pNo') ? q('#pNo').value.trim() : ''; err('');
+      if (q('#pNo') && !nombre) return err('Escribe tu nombre.');
+      if (av && !safeImg(av)) return err('El avatar debe ser un enlace https.');
+      if (pjs.some((c) => !c.n && (c.c || c.e || c.gs))) return err('A un personaje le falta el nombre.');
+      const l = pjs.filter((c) => c.n), pr = l[0] || {}; q('#pOk').disabled = true;
+      try {
+        if (q('#pNo') && nombre !== S.me.name) await B.setName(nombre);
+        await B.setDoc('perfiles', S.me.id, { personaje: pr.n || '', clase: [pr.c, pr.e].filter(Boolean).join(' '), reino: pr.r || '', personajes: l, avatar: av, bio: q('#pBio').value.trim(), ts: Date.now(), nombre: nombre || extraName() });
+        closeModal(); toast('Perfil guardado');
+      } catch (x) { console.warn(x); err('No se pudo guardar. Inténtalo otra vez.'); q('#pOk').disabled = false; }
     };
   }
 
@@ -850,7 +893,7 @@
     const ls = String(txt || '').replace(/\r/g, '').split('\n').map((l) => l.trim()).filter(Boolean);
     if (!ls.length || !/^WGR1;/.test(ls[0])) return null;
     const h = ls[0].split(';');
-    const list = ls.slice(1).map((l) => l.split(';')).filter((r) => r[0]).slice(0, 1000).map((r) => ({ n: r[0].slice(0, 24), l: +r[1] || 0, c: (r[2] || '').slice(0, 30), r: (r[3] || '').slice(0, 30), ri: +r[4] || 0, o: r[5] === '1' ? 1 : 0, cf: (r[6] || '').toUpperCase().slice(0, 12), rf: /^[A-Za-z]{2,16}$/.test(r[7] || '') ? r[7] : '' }));
+    const list = ls.slice(1).map((l) => l.split(';')).filter((r) => r[0]).slice(0, 1000).map((r) => ({ n: r[0].slice(0, 24), l: +r[1] || 0, c: (r[2] || '').slice(0, 30), r: (r[3] || '').slice(0, 30), ri: +r[4] || 0, o: r[5] === '1' ? 1 : 0, cf: (r[6] || '').toUpperCase().slice(0, 12), rf: /^[A-Za-z]{2,16}$/.test(r[7] || '') ? r[7] : '', gs: /^\d{1,5}$/.test(r[8] || '') ? +r[8] : 0 }));
     return { guild: (h[1] || '').slice(0, 40), realm: (h[2] || '').slice(0, 40), fecha: (h[3] || '').slice(0, 20), list };
   }
   function openRosterImport() {
