@@ -7,6 +7,9 @@
 */
 (function () {
   const CFG = window.WG_CONFIG || {};
+  /* Las dos webs comparten un proyecto de Supabase: 'wg' = Comunidad Wargames, 'er' = Eternal Reapers. */
+  const SITE = CFG.SITE === 'er' ? 'er' : 'wg';
+  const VIS = SITE === 'er' ? 'visitas-er' : 'visitas';
   const SEED = window.WG_SEED || { site: {}, items: [] };
   const uid = (p) => (p || 'id') + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const clean = (o) => { const c = {}; for (const k in o) if (k !== 'id' && o[k] !== undefined) c[k] = o[k]; return c; };
@@ -130,7 +133,7 @@
     async function loadMe(session) {
       if (!session) { meV = null; authS.emit(null); return; }
       const { data } = await sb.from('perfiles').select('nombre, rol').eq('id', session.user.id).maybeSingle();
-      meV = { id: session.user.id, name: (data && data.nombre) || session.user.email.split('@')[0], isAdmin: !!data && data.rol === 'admin', canChat: true };
+      meV = { id: session.user.id, name: (data && data.nombre) || ((session.user.user_metadata || {}).full_name) || ((session.user.user_metadata || {}).name) || String(session.user.email || 'Jugador').split('@')[0], isAdmin: !!data && data.rol === 'admin', canChat: true };
       authS.emit(meV); joinPresence();
     }
     function joinPresence() {
@@ -157,22 +160,24 @@
       async signIn(email, pass) { const { error } = await sb.auth.signInWithPassword({ email, password: pass }); if (error) throw error; },
       async signUp(email, pass, name) { const { data, error } = await sb.auth.signUp({ email, password: pass, options: { data: { nombre: name } } }); if (error) throw error; return data.session ? 'ok' : 'confirmar'; },
       async signOut() { await sb.auth.signOut(); },
+      canDiscord: true,
+      async signInDiscord() { const back = location.origin + location.pathname; const { error } = await sb.auth.signInWithOAuth({ provider: 'discord', options: { redirectTo: back, scopes: 'identify email' } }); if (error) throw error; },
       watchItems(f, err) {
-        const load = async () => { const { data, error } = await sb.from('contenido').select('*'); if (error) { err && err(error); return; } f(data.map(row2item)); };
+        const load = async () => { const { data, error } = await sb.from('contenido').select('*').eq('sitio', SITE); if (error) { err && err(error); return; } f(data.map(row2item)); };
         load();
         const ch = sb.channel('contenido-cambios').on('postgres_changes', { event: '*', schema: 'public', table: 'contenido' }, load).subscribe();
         const off = authS.add(load);
         return () => { sb.removeChannel(ch); off(); };
       },
       watchSite(f) {
-        const load = async () => { const { data } = await sb.from('ajustes').select('datos').eq('clave', 'sitio').maybeSingle(); f((data && data.datos) || {}); };
+        const load = async () => { const { data } = await sb.from('ajustes').select('datos').eq('sitio', SITE).eq('clave', 'sitio').maybeSingle(); f((data && data.datos) || {}); };
         load();
         const ch = sb.channel('ajustes-cambios').on('postgres_changes', { event: '*', schema: 'public', table: 'ajustes' }, load).subscribe();
         return () => sb.removeChannel(ch);
       },
-      async saveItem(it) { const id = it.id || uid(it.tipo); const d = clean(it); const { tipo, estado } = d; delete d.tipo; delete d.estado; const { error } = await sb.from('contenido').upsert({ id, tipo, estado: estado || 'borrador', datos: d, actualizado: new Date().toISOString() }); if (error) throw error; return id; },
-      async deleteItem(id) { const { error } = await sb.from('contenido').delete().eq('id', id); if (error) throw error; },
-      async saveSite(s) { const { error } = await sb.from('ajustes').upsert({ clave: 'sitio', datos: clean(s) }); if (error) throw error; },
+      async saveItem(it) { const id = it.id || uid(it.tipo); const d = clean(it); const { tipo, estado } = d; delete d.tipo; delete d.estado; const { error } = await sb.from('contenido').upsert({ sitio: SITE, id, tipo, estado: estado || 'borrador', datos: d, actualizado: new Date().toISOString() }, { onConflict: 'sitio,id' }); if (error) throw error; return id; },
+      async deleteItem(id) { const { error } = await sb.from('contenido').delete().eq('sitio', SITE).eq('id', id); if (error) throw error; },
+      async saveSite(s) { const { error } = await sb.from('ajustes').upsert({ sitio: SITE, clave: 'sitio', datos: clean(s) }, { onConflict: 'sitio,clave' }); if (error) throw error; },
       watchChat(c, f) {
         let list = [];
         const map = (r) => ({ id: r.id, canal: r.canal, uid: r.user_id, nombre: r.nombre, texto: r.texto, ts: new Date(r.creado).getTime() });
@@ -194,17 +199,17 @@
       canFetch: true,
       watchCol(col, f, opt) {
         const o = opt || {};
-        const load = async () => { let q = sb.from('registros').select('id, owner, datos, creado').eq('col', col).order('creado', { ascending: false }).limit(o.limit || 1000); const { data } = await q; f((data || []).map((r) => Object.assign({}, r.datos, { id: r.id, _owner: r.owner }))); };
+        const load = async () => { let q = sb.from('registros').select('id, owner, datos, creado').eq('sitio', SITE).eq('col', col).order('creado', { ascending: false }).limit(o.limit || 1000); const { data } = await q; f((data || []).map((r) => Object.assign({}, r.datos, { id: r.id, _owner: r.owner }))); };
         load();
         const ch = sb.channel('reg-' + col + '-' + Math.random().toString(36).slice(2, 7)).on('postgres_changes', { event: '*', schema: 'public', table: 'registros', filter: 'col=eq.' + col }, load).subscribe();
         const off = authS.add(load);
         return () => { sb.removeChannel(ch); off(); };
       },
-      async setDoc(col, id, data) { const { error } = await sb.from('registros').upsert({ col, id, datos: clean(data) }, { onConflict: 'col,id' }); if (error) throw error; },
-      async delDoc(col, id) { const { error } = await sb.from('registros').delete().eq('col', col).eq('id', id); if (error) throw error; },
-      async countVisit() { await sb.rpc('registrar_visita'); },
+      async setDoc(col, id, data) { const { error } = await sb.from('registros').upsert({ sitio: SITE, col, id, datos: clean(data) }, { onConflict: 'sitio,col,id' }); if (error) throw error; },
+      async delDoc(col, id) { const { error } = await sb.from('registros').delete().eq('sitio', SITE).eq('col', col).eq('id', id); if (error) throw error; },
+      async countVisit() { await sb.rpc('registrar_visita', { p_clave: VIS }); },
       watchVisits(f) {
-        const load = async () => { const { data } = await sb.from('contador').select('valor').eq('clave', 'visitas').maybeSingle(); f((data && +data.valor) || 0); };
+        const load = async () => { const { data } = await sb.from('contador').select('valor').eq('clave', VIS).maybeSingle(); f((data && +data.valor) || 0); };
         load(); const t = setInterval(load, 60000); return () => clearInterval(t);
       },
       async upload(file, folder) { const path = (folder ? folder + '/' : '') + Date.now() + '-' + file.name.replace(/[^a-zA-Z0-9._-]/g, '_'); const { error } = await sb.storage.from('media').upload(path, file, { upsert: false }); if (error) throw error; return sb.storage.from('media').getPublicUrl(path).data.publicUrl; }

@@ -1,0 +1,7 @@
+## Interface: 30300
+## Title: |cffC81E2BWG|r Roster
+## Notes: Exporta el roster y el banco de tu hermandad para las webs de la Comunidad Wargames. Escribe /wgroster
+## Author: Comunidad Wargames
+## Version: 1.2
+## SavedVariables: WGRosterDB, WGRosterRazas
+WGRoster.lua

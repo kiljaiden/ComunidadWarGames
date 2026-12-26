@@ -1,0 +1,26 @@
+WG SYNC · Sube solo el roster de tu hermandad a la web
+======================================================
+
+Necesitas: Windows, el addon WG Roster y haber ejecutado supabase/schema.sql en tu proyecto de Supabase.
+La misma clave del paso 1 sirve para las dos webs.
+
+1. En la web: Panel > En vivo y Discord > Sincronización automática > "Generar clave".
+   Copia la clave y el identificador de tu hermandad (por ejemplo grupo-aqp).
+2. Abre config.json con el Bloc de notas y completa:
+   - CarpetaWoW: la carpeta donde está tu Wow.exe (usa doble barra: C:\\Juegos\\WoW).
+   - SupabaseUrl y AnonKey: ya vienen puestos con tu proyecto de Supabase actual
+     (el mismo del launcher y de tus dos webs). Es la clave pública anon.
+   - ClaveSync: la clave del paso 1.
+   - Hermandades: el nombre exacto de tu hermandad en el juego y a qué web va su roster.
+     "er" = web de Eternal Reapers.  "wg:grupo-aqp" = grupo grupo-aqp de la web de Comunidad Wargames.
+     Puedes mandar una hermandad a las dos webs:
+       "Eternal Reapers": ["er"],
+       "Arequipa": ["wg:grupo-aqp"],
+       "Otra Hermandad": ["er", "wg:grupo-otro"]
+3. Doble clic en "Iniciar WG Sync.bat" y deja la ventana abierta.
+4. En el juego: /wgroster y luego /reload (o sal del juego). El programa sube el roster en segundos.
+
+Notas
+- WoW solo escribe el archivo del addon al hacer /reload o al salir del juego.
+- La clave de sincronización solo sirve para actualizar rosters. Si se filtra, genera otra en el Panel.
+- El .bat abre PowerShell con permiso para ejecutar este script, que es tuyo y puedes leer.

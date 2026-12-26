@@ -1,0 +1,15 @@
+{
+  "CarpetaWoW": "C:\\Juegos\\World of Warcraft 3.3.5a",
+  "SupabaseUrl": "https://tbzqmxvfdgwgjlglkifk.supabase.co",
+  "AnonKey": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRienFteHZmZGd3Z2psZ2xraWZrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ5MjgwNDYsImV4cCI6MjExMDUwNDA0Nn0.VrA2tpvd2hf86qFnPWHjEW9_-JFYz6xVG7puyVyrMxo",
+  "ClaveSync": "PEGA_AQUI_LA_CLAVE_QUE_GENERA_EL_PANEL",
+  "Hermandades": {
+    "Eternal Reapers": [
+      "er"
+    ],
+    "Arequipa": [
+      "wg:grupo-aqp"
+    ]
+  },
+  "RevisarCadaSegundos": 30
+}

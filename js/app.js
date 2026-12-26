@@ -298,8 +298,10 @@
       <form id="authF">${reg || demo ? '<div class="field"><label for="aN">Nombre de jugador</label><input id="aN" required maxlength="32" autocomplete="nickname"></div>' : ''}
       ${demo ? '' : '<div class="field"><label for="aE">Correo</label><input id="aE" type="email" required autocomplete="email"></div><div class="field"><label for="aP">Contraseña</label><input id="aP" type="password" required minlength="8" autocomplete="' + (reg ? 'new-password' : 'current-password') + '"><small>Mínimo 8 caracteres.</small></div>'}
       <p class="err" id="aErr"></p><button class="btn pri" style="width:100%">${reg ? 'Crear cuenta' : 'Entrar'}</button></form>
+      ${B.canDiscord ? `<div class="or-sep"><span>o</span></div><button type="button" class="btn discord" id="aDc" style="width:100%"><i class="fa-brands fa-discord"></i>${reg ? 'Crear cuenta con Discord' : 'Ingresar con Discord'}</button>` : ''}
       ${demo ? '' : `<p style="text-align:center;margin-top:14px"><a href="#" id="aSw">${reg ? '¿Ya tienes cuenta? Ingresa' : '¿Nuevo aquí? Crea tu cuenta'}</a></p>`}</div>`, 'sm');
     const sw = m.querySelector('#aSw'); if (sw) sw.onclick = (e) => { e.preventDefault(); openAuth(reg ? 'in' : 'reg'); };
+    const dc = m.querySelector('#aDc'); if (dc) dc.onclick = async () => { dc.disabled = true; try { await B.signInDiscord(); } catch (x) { dc.disabled = false; m.querySelector('#aErr').textContent = x.message || 'No se pudo abrir Discord.'; } };
     m.querySelector('#authF').onsubmit = async (e) => {
       e.preventDefault(); const err = m.querySelector('#aErr'); err.textContent = '';
       const name = m.querySelector('#aN')?.value.trim(); const email = m.querySelector('#aE')?.value.trim(); const pass = m.querySelector('#aP')?.value;
