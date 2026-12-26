@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Comunidad Wargames</title>
+<meta name="claude:search" content="Sitio web de una comunidad gamer con estética de fantasía oscura y runas: addons y WeakAuras de World of Warcraft 3.3.5, videoguías, la videoteca de una serie, hermandades y equipos con roster y progreso, calendario de eventos con cuenta regresiva, salón de la fama, la sección Pathwatch y un blog. Incluye cinta de noticias, panel de control para publicar y gestionar usuarios, y un chat en vivo llamado La Taberna con sala privada P2P. Estilo de acero oscuro con azul hielo, carmesí y ámbar, buscador con sugerencias y barra inferior en el celular. Tiene valoraciones y descargas, inscripción a eventos por rol, postulaciones, perfiles con insignias, comentarios, galería de clips, sección en vivo, contador de visitas y política de privacidad.">
+<meta name="description" content="Comunidad Wargames: addons y WeakAuras para WoW 3.3.5, videoguías, serie, hermandades, equipos, Pathwatch y blog.">
+<link rel="icon" href="img/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600;700&family=Oswald:wght@500;600;700&family=Source+Code+Pro:wght@400;500;600&family=Noto+Sans+Runic&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/roster.css">
+</head>
+<body>
+<div id="demo" class="demo-bar hide"></div>
+<div id="aviso" class="aviso hide"></div>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#inicio"><img src="img/icono.png" alt="Emblema de la Comunidad Wargames"><b>COMUNIDAD <span>WARGAMES</span></b></a>
+    <nav class="nav" id="nav">
+      <a href="#juegos">Juegos</a>
+      <a href="#addons">Addons</a>
+      <a href="#weakauras">WeakAuras</a>
+      <a href="#guias">Videoguías</a>
+      <a href="#serie">La Serie</a>
+      <a href="#hermandades">Hermandades</a>
+      <a href="#eventos">Eventos</a>
+      <a href="#pathwatch">Pathwatch</a>
+      <a href="#comunidad">Comunidad</a>
+      <a href="#galeria">Galería</a>
+      <a href="#blog">Blog</a>
+    </nav>
+    <div class="acts">
+      <button class="btn ghost icon burger" id="burger" aria-label="Abrir menú"><i class="fa-solid fa-bars"></i></button>
+      <a class="btn sm red live-pill hide" id="livePill" href="#envivo"><i class="fa-solid fa-circle"></i><span>En vivo</span></a>
+      <button class="btn sm" id="searchBtn" aria-label="Buscar (Ctrl + K)"><i class="fa-solid fa-magnifying-glass"></i><span class="lbl">Buscar</span></button>
+      <button class="btn sm relative" id="chatBtn" aria-label="Abrir la Taberna"><i class="fa-solid fa-comments"></i><span class="lbl">Taberna</span><span class="online hide" id="onlineN"></span></button>
+      <a class="btn sm red hide" id="panelBtn" href="#panel" aria-label="Ir al panel"><i class="fa-solid fa-gauge-high"></i><span class="lbl">Panel</span></a>
+      <button class="btn sm ice" id="authBtn"><i class="fa-solid fa-user"></i><span class="lbl" id="authLbl">Ingresar</span></button>
+    </div>
+  </div>
+</header>
+<div class="ticker hide" id="ticker" aria-label="Últimas noticias"><span class="tk-lbl"><i class="fa-solid fa-bolt"></i>Noticias</span><div class="tk-run"><div class="tk-row" id="tickerRow"></div></div></div>
+
+<main id="site">
+  <section class="hero" id="inicio">
+    <canvas id="embers"></canvas>
+    <div class="wrap">
+      <div>
+        <div class="kicker"><i class="fa-solid fa-shield-halved"></i><span id="heroKicker">Liderada por Don Arequipa · KilJaiden</span></div>
+        <h1 id="heroTitle">Comunidad <em>Wargames</em></h1>
+        <p class="lead" id="heroSub">Hermandades de World of Warcraft, equipos de Heroes of the Storm y Counter-Strike 2, addons y WeakAuras hechos por nosotros, videoguías y la serie de la comunidad.</p>
+        <div class="ctas">
+          <a class="btn pri" href="#addons"><i class="fa-solid fa-download"></i>Descargar addons</a>
+          <a class="btn ice" href="#serie"><i class="fa-solid fa-play"></i>Ver la serie</a>
+          <a class="btn ghost hide" id="discordCta" href="#" target="_blank" rel="noopener"><i class="fa-brands fa-discord"></i>Únete al Discord</a>
+        </div>
+        <div class="stats" id="stats"></div>
+        <div id="nextEvent"></div>
+        <div class="live-count" id="liveCount"></div>
+      </div>
+      <div class="sigil" id="sigil" aria-hidden="true">
+        <svg viewBox="0 0 400 400"><defs><path id="ringPath" d="M200,200 m-182,0 a182,182 0 1,1 364,0 a182,182 0 1,1 -364,0"/></defs>
+          <circle cx="200" cy="200" r="196"/><circle cx="200" cy="200" r="168"/>
+          <text><textPath href="#ringPath">ᚹᚨᚱᚷᚨᛗᛖᛊ ᛫ ᚲᛟᛗᚢᚾᛁᛞᚨᛞ ᛫ ᚨᚱᛖᛩᚢᛁᛈᚨ ᛫ ᚹᚨᚱᚷᚨᛗᛖᛊ ᛫ ᛈᚨᚦᚹᚨᛏᚲᚺ ᛫</textPath></text>
+        </svg>
+        <img src="img/emblema.webp" alt="">
+      </div>
+    </div>
+  </section>
+
+  <section class="band envivo hide" id="envivo"><div class="wrap"></div></section>
+
+  <div class="games" aria-hidden="true"><div class="row" id="gamesRow"></div></div>
+
+  <section class="band divs" id="divisiones">
+    <div class="wrap">
+      <div class="shead"><div><h2>Nuestras divisiones</h2><p>Tres frentes, una sola comunidad.</p></div></div>
+      <div class="divgrid" id="divGrid"></div>
+    </div>
+  </section>
+
+  <section class="band alt" id="juegos">
+    <div class="wrap">
+      <div class="shead"><div><h2>Nuestros juegos</h2><p>Los mundos donde se mueve la comunidad. Toca una ficha para ver más.</p></div></div>
+      <div class="gamegrid" id="gameGrid"></div>
+    </div>
+  </section>
+
+  <section class="band" id="addons">
+    <div class="wrap">
+      <div class="shead">
+        <div><h2>Addons</h2><p>Addons creados por la comunidad para World of Warcraft 3.3.5 y otras versiones. Descarga, descomprime en Interface/AddOns y a jugar.</p></div>
+        <div class="tools"><div id="addonChips" class="tools"></div><input class="search" id="addonQ" type="search" placeholder="Buscar addon" aria-label="Buscar addon"></div>
+      </div>
+      <div class="grid" id="addonGrid"></div>
+    </div>
+  </section>
+
+  <section class="band alt" id="weakauras">
+    <div class="wrap">
+      <div class="shead">
+        <div><h2>WeakAuras</h2><p>Copia el código, abre WeakAuras en el juego con /wa, pulsa Importar y pega. Así de simple.</p></div>
+        <div class="tools"><div id="waChips" class="tools"></div><input class="search" id="waQ" type="search" placeholder="Buscar WeakAura" aria-label="Buscar WeakAura"></div>
+      </div>
+      <div class="grid" id="waGrid"></div>
+    </div>
+  </section>
+
+  <section class="band" id="guias">
+    <div class="wrap">
+      <div class="shead">
+        <div><h2>Videoguías</h2><p>Guías en video de clases, mazmorras, banda y configuración de addons.</p></div>
+        <div class="tools" id="guiaChips"></div>
+      </div>
+      <div class="grid" id="guiaGrid"></div>
+    </div>
+  </section>
+
+  <section class="band alt" id="serie">
+    <div class="wrap">
+      <div class="shead">
+        <div><h2>La Serie</h2><p id="serieSub">La videoteca completa de la serie de la Comunidad Wargames, episodio por episodio.</p></div>
+        <div class="railnav"><button class="btn icon" id="railPrev" aria-label="Episodios anteriores"><i class="fa-solid fa-chevron-left"></i></button><button class="btn icon" id="railNext" aria-label="Episodios siguientes"><i class="fa-solid fa-chevron-right"></i></button></div>
+      </div>
+      <div id="serieTop"></div>
+      <div class="rail" id="rail" tabindex="0" aria-label="Episodios"></div>
+    </div>
+  </section>
+
+  <section class="band" id="hermandades">
+    <div class="wrap">
+      <div class="shead">
+        <div><h2>Hermandades y equipos</h2><p>Las hermandades de WoW y los equipos de HotS, CS2 y más que forman la comunidad.</p></div>
+        <div class="tools"><div class="tools" id="grupoChips"></div><button class="btn red" data-apply=""><i class="fa-solid fa-scroll"></i>Postular a la hermandad</button></div>
+      </div>
+      <div class="guilds" id="guildGrid"></div>
+    </div>
+  </section>
+
+  <section class="band alt" id="eventos">
+    <div class="wrap">
+      <div class="shead"><div><h2>Calendario de eventos</h2><p>Bandas, torneos y noches de comunidad. Horas en hora de Perú.</p></div></div>
+      <div class="events" id="eventList"></div>
+    </div>
+  </section>
+
+  <section class="band pw" id="pathwatch">
+    <div class="wrap">
+      <img class="logo" src="img/pathwatch.webp" alt="Pathwatch by Wargames">
+      <div>
+        <h2>Pathwatch</h2>
+        <p class="lead" id="pwText">Pathwatch es la línea gaming de Wargames. Aquí encontrarás sus novedades, equipos y contenido.</p>
+        <div class="pillars" id="pwPillars"></div>
+        <a class="btn ember hide" id="pwJoin" href="#" target="_blank" rel="noopener"><i class="fa-solid fa-fire"></i>Unirme a Pathwatch</a>
+        <div class="grid" id="pwGrid"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band comm" id="comunidad">
+    <div class="wrap">
+      <div class="shead"><div><h2>Salón de la Fama</h2><p>Los miembros que hacen grande a la comunidad.</p></div></div>
+      <div class="commgrid">
+        <div id="fame"></div>
+        <aside class="join">
+          <img src="img/emblema.webp" alt="" class="medal">
+          <h3>Únete a la comunidad</h3>
+          <p>Bandas, torneos, soporte de addons y buena compañía todos los días.</p>
+          <div class="ctas"><a class="btn red hide" id="joinDiscord" href="#" target="_blank" rel="noopener"><i class="fa-brands fa-discord"></i>Entrar al Discord</a><button class="btn ice" data-openchat><i class="fa-solid fa-beer-mug-empty"></i>Abrir la Taberna</button></div>
+          <div id="dwBox"></div>
+        </aside>
+      </div>
+      <div id="players"></div>
+    </div>
+  </section>
+
+  <section class="band" id="galeria">
+    <div class="wrap">
+      <div class="shead"><div><h2>Galería de la comunidad</h2><p>Las mejores jugadas, capturas y clips de nuestros miembros.</p></div><button class="btn pri" data-clipsend><i class="fa-solid fa-upload"></i>Enviar clip o captura</button></div>
+      <div class="galgrid" id="galGrid"></div>
+    </div>
+  </section>
+
+  <section class="band alt" id="blog">
+    <div class="wrap">
+      <div class="shead"><div><h2>Blog y noticias</h2><p>Lo último de la comunidad: anuncios, eventos, parches y novedades.</p></div></div>
+      <div id="blogBox"></div>
+    </div>
+  </section>
+</main>
+
+<main id="adminView" class="hide"></main>
+
+<footer>
+  <div class="wrap">
+    <div>
+      <a class="brand" href="#inicio"><img src="img/icono.png" alt=""><b>COMUNIDAD <span>WARGAMES</span></b></a>
+      <p id="footAbout">Una comunidad de jugadores que comparte hermandades, equipos, addons y contenido.</p>
+      <div class="social" id="social"></div>
+    </div>
+    <div><h4>Contenido</h4><a href="#addons">Addons</a><a href="#weakauras">WeakAuras</a><a href="#guias">Videoguías</a><a href="#serie">La Serie</a></div>
+    <div><h4>Comunidad</h4><a href="#hermandades">Hermandades y equipos</a><a href="#eventos">Eventos</a><a href="#pathwatch">Pathwatch</a><a href="#comunidad">Salón de la Fama</a><a href="#galeria">Galería</a><a href="#blog">Blog</a><a href="#chat">La Taberna</a></div>
+    <div class="copy"><span>Comunidad Wargames · Don Arequipa</span><span class="live-count" id="footCount"></span><a href="#privacidad">Privacidad</a></div>
+    <p class="legal">World of Warcraft, StarCraft, Diablo, Hearthstone, Heroes of the Storm y Overwatch son marcas de Blizzard Entertainment. Dota 2 y Counter-Strike 2 son marcas de Valve. PEAK pertenece a Aggro Crab y Landfall. Todas las marcas son de sus dueños. Comunidad Wargames es una comunidad de jugadores sin relación oficial con estas empresas.</p>
+  </div>
+</footer>
+
+<nav class="bottombar" aria-label="Navegación rápida">
+  <a href="#inicio"><i class="fa-solid fa-house"></i>Inicio</a>
+  <a href="#addons"><i class="fa-solid fa-puzzle-piece"></i>Addons</a>
+  <button id="bbSearch"><i class="fa-solid fa-magnifying-glass"></i>Buscar</button>
+  <button id="bbChat"><i class="fa-solid fa-comments"></i>Taberna</button>
+  <button id="bbMenu"><i class="fa-solid fa-bars"></i>Menú</button>
+</nav>
+
+<button class="fab" id="fab" aria-label="Abrir la Taberna"><i class="fa-solid fa-comments"></i></button>
+
+<aside class="chat" id="chat" aria-label="La Taberna, chat de la comunidad">
+  <header><i class="fa-solid fa-beer-mug-empty" style="color:var(--ember)"></i><h3>La Taberna</h3><button class="btn icon ghost" id="chatX" aria-label="Cerrar chat"><i class="fa-solid fa-xmark"></i></button></header>
+  <div class="chans" id="chans"></div>
+  <div class="who" id="who"></div>
+  <div class="msgs" id="msgs" aria-live="polite"></div>
+  <div class="typing" id="typing"></div>
+  <form id="chatForm" class="hide"><textarea id="chatIn" maxlength="500" placeholder="Escribe un mensaje" aria-label="Mensaje"></textarea><button class="btn red icon" aria-label="Enviar"><i class="fa-solid fa-paper-plane"></i></button></form>
+  <div class="gate" id="chatGate"></div>
+</aside>
+
+<div id="modalRoot"></div>
+
+<script src="js/config.js"></script>
+<script src="js/seed.js"></script>
+<script src="js/backend.js"></script>
+<script src="js/iconos.js"></script>
+<script src="js/roster.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
