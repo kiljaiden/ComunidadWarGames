@@ -84,6 +84,6 @@ La web muestra el roster completo con buscador, colores de clase y composición 
 - **Enviar roster y eventos:** *Panel → En vivo y Discord → Enviar a Discord ahora*. Usa tu webhook.
 - **Miembros en línea:** en Discord activa *Ajustes del servidor → Widget* y pega el *ID del servidor* en *Panel → Ajustes*. La web muestra cuántos están conectados.
 - **Sincronización automática (WG Sync):** programa para Windows en `herramientas/wg-sync`. Genera la clave en *Panel → En vivo y Discord*, completa `config.json` y abre `Iniciar WG Sync.bat`. Tras `/wgroster` y `/reload` en el juego, sube el roster solo.
-- **Bot de Discord (WG Bot):** en `herramientas/wg-bot`. Comandos `/roster`, `/eventos`, `/addons`, `/web` y anuncios automáticos de lo que publicas. Guía en su `LEEME.md`. Necesita estar encendido (tu PC o un servidor).
+- **Bot de Discord (EternalBot):** en `herramientas/wg-bot`. Comandos `/roster`, `/eventos`, `/addons`, `/web` y anuncios automáticos de lo que publicas. Guía en su `LEEME.md`. Necesita estar encendido (tu PC o un servidor).
 
 Si ya ejecutaste `schema.sql` antes, vuelve a ejecutarlo completo: agrega las tablas nuevas sin borrar nada.

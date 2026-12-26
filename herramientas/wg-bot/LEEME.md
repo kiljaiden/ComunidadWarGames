@@ -1,11 +1,11 @@
-# WG Bot · Bot de Discord de la Comunidad Wargames
+# EternalBot · Bot de Discord de la Comunidad Wargames
 
 Comandos en tu servidor: `/roster [hermandad]`, `/eventos`, `/addons`, `/web`.
 Si configuras `CANAL_ANUNCIOS`, también anuncia solo lo que publicas en la web.
 El bot solo lee datos públicos de la web (clave anon de Supabase). No puede cambiar nada.
 
 ## 1. Crear el bot en Discord
-1. Entra a discord.com/developers/applications → **New Application** → ponle "WG Bot".
+1. Entra a discord.com/developers/applications → **New Application** → ponle "EternalBot".
 2. Copia el **Application ID** (General Information).
 3. En **Bot** → **Reset Token** → copia el token. Es como una contraseña: no lo compartas.
 4. En **OAuth2 → URL Generator** marca `bot` y `applications.commands`, y en permisos `Send Messages` y `Embed Links`. Abre la URL que aparece y añade el bot a tu servidor.
@@ -19,7 +19,7 @@ El bot solo lee datos públicos de la web (clave anon de Supabase). No puede cam
    npm install
    npm start
    ```
-4. Debe decir "WG Bot conectado". Escribe `/roster` en tu servidor.
+4. Debe decir "EternalBot conectado". Escribe `/roster` en tu servidor.
 
 ## 3. Dejarlo encendido
 El bot solo responde mientras el programa esté corriendo. Puedes dejarlo en tu PC o subirlo a un servidor que funcione las 24 horas (un VPS o un servicio de alojamiento para bots de Node.js). Usa siempre las mismas variables del `.env`.

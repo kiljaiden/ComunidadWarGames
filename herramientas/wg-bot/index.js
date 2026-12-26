@@ -1,5 +1,5 @@
 /*
-  WG Bot 1.0 · Comunidad Wargames
+  EternalBot 1.0 · Comunidad Wargames
   Comandos: /roster, /eventos, /addons, /web
   Anuncia en un canal lo que se publica en la web (si configuras CANAL_ANUNCIOS).
   Solo lee datos públicos de la web con la clave anon de Supabase.
@@ -77,7 +77,7 @@ async function cmdAddons(it) {
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
 client.once('ready', async () => {
-  console.log(`WG Bot conectado como ${client.user.tag}`);
+  console.log(`EternalBot conectado como ${client.user.tag}`);
   const rest = new REST({ version: '10' }).setToken(E.DISCORD_TOKEN);
   await rest.put(Routes.applicationGuildCommands(E.DISCORD_APP_ID, E.DISCORD_GUILD_ID), { body: comandos });
   console.log('Comandos /roster, /eventos, /addons y /web listos.');

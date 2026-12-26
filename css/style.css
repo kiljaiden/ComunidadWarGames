@@ -717,7 +717,8 @@ footer .copy a{display:inline;padding:0;text-decoration:underline}
 
 /* ===== Menú superior en una sola fila (botón Más) ===== */
 @media(min-width:1201px){
-  .nav{flex-wrap:nowrap;flex:1 1 auto;min-width:0;justify-content:flex-end;align-items:center}
+  .nav{flex-wrap:nowrap;flex:1 1 auto;min-width:0;justify-content:flex-start;align-items:center}
+  .nav>a:first-child{margin-left:auto}
   .nav a{white-space:nowrap;flex:none}
   .nav-mas{position:relative;flex:none}
   .nav-mas.hide{display:none}
