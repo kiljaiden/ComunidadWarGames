@@ -95,7 +95,7 @@ function seguirCarpeta(ruta, alLeer, alEmpezar) {
 // EternalBot.exe lee estas señales para sus puntitos; en una ventana normal no se escriben
 const senal = (t) => { if (process.env.ETERNALBOT_APP) console.log(t); };
 
-async function iniciarPuente(client, E, icono, esMiembro = (n, seguro) => !seguro) {
+async function iniciarPuente(client, E, icono, esMiembro = (n, seguro) => !seguro, recoger = null) {
   const canal = async (id, n) => { if (!id) return null; const c = await client.channels.fetch(id).catch((x) => { console.error(`${n}: ${x.message}. ¿EternalBot está en ese Discord y puede ver el canal?`); return null; }); return c && c.isTextBased() ? c : null; };
   const [cBot, cFal, cCon, cChat] = await Promise.all([canal(E.CANAL_BOTIN, 'CANAL_BOTIN'), canal(E.CANAL_FALLOS, 'CANAL_FALLOS'), canal(E.CANAL_CONECTADOS, 'CANAL_CONECTADOS'), canal(E.CANAL_CHAT_HERMANDAD, 'CANAL_CHAT_HERMANDAD')]);
   if (!cCon && !cChat && !cBot && !cFal) return;
@@ -141,7 +141,7 @@ async function iniciarPuente(client, E, icono, esMiembro = (n, seguro) => !segur
   };
 
   const L = String(E.CHAT_LOG || '').split(';').map((x) => x.trim()).filter(Boolean);
-  if (!L.length) return console.error('Puente: falta CHAT_LOG en el .env');
+  if (!L.length && !recoger) return console.error('Puente: falta CHAT_LOG en el .env');
   const lista = (r, ses, cuando) => {
     if (r.gremio !== HERMANDAD || !esMiembro(r.autor)) return; // el canal es compartido: solo vale la lista de un miembro
     const k = ses + '~' + r.autor + '~' + r.serie; if (!partes[k]) { Object.keys(partes).forEach((x) => { if (x.startsWith(ses + '~')) delete partes[x]; }); partes[k] = []; }
@@ -152,7 +152,7 @@ async function iniciarPuente(client, E, icono, esMiembro = (n, seguro) => !segur
     if (antes) { ahora.forEach((n) => { if (!antes.has(n)) movs.push({ n, entra: true, h: cuando }); }); antes.forEach((n) => { if (!ahora.has(n)) movs.push({ n, entra: false, h: cuando }); }); movs = movs.slice(-30); }
     antes = ahora;
   };
-  L.forEach((a) => seguirCarpeta(a, (linea, ses) => {
+  const alLeer = (linea, ses) => {
     const r = leerLinea(linea); if (!r) return;
     if (r.tipo === 'lista') return lista(r, ses, Date.now());
     if (r.tipo === 'banda') {
@@ -161,7 +161,20 @@ async function iniciarPuente(client, E, icono, esMiembro = (n, seguro) => !segur
     }
     if (repetido(r.autor + '~' + r.texto, ses)) return;
     if (cChat) espera.push({ ses, autor: r.autor, h: Date.now(), t: `**\\[Chat de Hermandad en el Juego\\] ${sinFormato(r.autor)}:** ${sinFormato(r.texto).slice(0, 600)}` });
-  }, (linea, ses, cuando) => { const r = leerLinea(linea); if (r && r.tipo === 'lista') lista(r, ses, cuando); }));
+  };
+  L.forEach((a) => seguirCarpeta(a, alLeer, (linea, ses, cuando) => { const r = leerLinea(linea); if (r && r.tipo === 'lista') lista(r, ses, cuando); }));
+  // Lo que envían los programas de los oficiales pasa por las mismas comprobaciones que el registro de este PC
+  if (recoger) {
+    let ultimo = 0, falla = 0;
+    const mirar = async () => {
+      try {
+        const N = await recoger(); falla = 0;
+        for (const x of N) { ultimo = Date.now(); for (const l of x.l) if (typeof l === 'string' && l.length < 1200) alLeer(l, 'oficial-' + x.o); }
+      } catch (x) { if (falla++ % 20 === 0) console.error('Oficiales:', x.message); }
+      setTimeout(mirar, falla ? 15000 : Date.now() - ultimo < 15 * 60e3 ? 1200 : 5000);
+    };
+    mirar(); console.log('Escuchando también los programas de los oficiales.');
+  }
   setInterval(hablar, 700); setInterval(pintar, 5000); setInterval(banda.publicar, 2500);
   console.log(`Puente con el juego activo:${cCon ? ' conectados en #' + cCon.name : ''}${cChat ? ' chat en #' + cChat.name : ''}${cBot ? ' botín en #' + cBot.name : ''}${cFal ? ' fallos en #' + cFal.name : ''}`);
 }

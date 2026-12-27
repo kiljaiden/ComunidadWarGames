@@ -273,3 +273,50 @@ on conflict (id) do nothing;
 --    update public.perfiles set rol = 'admin'
 --    where id = (select id from auth.users where email = 'TU_CORREO_AQUI');
 -- =====================================================================
+
+-- 12) Programa de oficiales: envía lo que pasa en su juego y EternalBot lo recoge y lo borra.
+-- Las claves solo se guardan cifradas (sha256). Nadie puede leer estas tablas; solo se usan con las dos funciones.
+create table if not exists public.puente_claves (rol text primary key check (rol in ('bot', 'oficiales')), hash text not null, visto timestamptz);
+create table if not exists public.puente_cola (id bigserial primary key, origen text not null, lineas jsonb not null, creado timestamptz not null default now());
+alter table public.puente_claves enable row level security;
+alter table public.puente_cola enable row level security;
+revoke all on public.puente_claves, public.puente_cola from anon, authenticated;
+
+create or replace function public.puente_vale(p_rol text, p_clave text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.puente_claves c where c.rol = p_rol and length(coalesce(p_clave, '')) >= 24 and c.hash = encode(sha256(convert_to(p_clave, 'UTF8')), 'hex'));
+$$;
+revoke all on function public.puente_vale(text, text) from public, anon, authenticated;
+
+-- Devuelve hace cuántos segundos que el bot recogió algo (para avisar si está apagado)
+create or replace function public.puente_enviar(p_clave text, p_origen text, p_lineas jsonb) returns integer
+language plpgsql security definer set search_path = public as $$
+declare hace integer;
+begin
+  if not public.puente_vale('oficiales', p_clave) then raise exception 'clave no valida' using errcode = '28000'; end if;
+  if jsonb_typeof(p_lineas) <> 'array' or jsonb_array_length(p_lineas) > 100 or length(p_lineas::text) > 60000 or coalesce(p_origen, '') !~ '^[A-Za-z0-9-]{8,80}$' then
+    raise exception 'datos no validos' using errcode = '22023';
+  end if;
+  delete from public.puente_cola where creado < now() - interval '2 minutes';
+  if jsonb_array_length(p_lineas) > 0 then
+    if (select count(*) from public.puente_cola) >= 400 then raise exception 'cola llena' using errcode = '54000'; end if;
+    insert into public.puente_cola (origen, lineas) values (p_origen, p_lineas);
+  end if;
+  select coalesce(extract(epoch from now() - c.visto)::integer, 999999) into hace from public.puente_claves c where c.rol = 'bot';
+  return coalesce(hace, 999999);
+end $$;
+revoke all on function public.puente_enviar(text, text, jsonb) from public;
+grant execute on function public.puente_enviar(text, text, jsonb) to anon, authenticated;
+
+create or replace function public.puente_leer(p_clave text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare r jsonb;
+begin
+  if not public.puente_vale('bot', p_clave) then raise exception 'clave no valida' using errcode = '28000'; end if;
+  update public.puente_claves set visto = now() where rol = 'bot' and (visto is null or visto < now() - interval '10 seconds');
+  with b as (delete from public.puente_cola where id in (select id from public.puente_cola order by id limit 200) returning id, origen, lineas, creado)
+  select coalesce(jsonb_agg(jsonb_build_object('o', b.origen, 'l', b.lineas) order by b.id), '[]'::jsonb) into r from b where b.creado > now() - interval '2 minutes';
+  return r;
+end $$;
+revoke all on function public.puente_leer(text) from public;
+grant execute on function public.puente_leer(text) to anon, authenticated;

@@ -1,5 +1,5 @@
 /*
-  EternalBot 1.8 · exclusivo de la hermandad Eternal Reapers
+  EternalBot 1.9 · exclusivo de la hermandad Eternal Reapers
   Comandos: /roster, /eventos, /addons, /fallos, /web
   Anuncia en un canal lo que se publica en la web (si configuras CANAL_ANUNCIOS).
   Los iconos subidos a la aplicación del bot se usan escribiendo :nombre: en cualquier texto de la web (:tank:, :clase_mago:…).
@@ -91,6 +91,9 @@ async function cmdAddons(it) {
   return it.editReply({ embeds: [e] });
 }
 
+// Programa de oficiales: envían lo de su juego a la base de datos y aquí se recoge (y se borra de allí)
+const recoger = E.CLAVE_PUENTE ? async () => { const { data, error } = await sb.rpc('puente_leer', { p_clave: E.CLAVE_PUENTE }); if (error) throw error; return data || []; } : null;
+
 // Roster de Eternal Reapers que sube WG Sync: sirve para saber quién es de la hermandad
 let MIEMBROS = new Set();
 async function cargarMiembros() {
@@ -111,7 +114,7 @@ client.once('ready', async () => {
   await rest.put(Routes.applicationGuildCommands(E.DISCORD_APP_ID, E.DISCORD_GUILD_ID), { body: comandos });
   console.log('Comandos /roster, /eventos, /addons, /fallos y /web listos.');
   await cargarIconos().catch((x) => console.error('Iconos:', x.message));
-  if (E.CANAL_CONECTADOS || E.CANAL_CHAT_HERMANDAD || E.CANAL_BOTIN || E.CANAL_FALLOS) cargarMiembros().then(() => iniciarPuente(client, E, icono, (n) => MIEMBROS.has(n))).catch((x) => console.error('Puente:', x.message));
+  if (E.CANAL_CONECTADOS || E.CANAL_CHAT_HERMANDAD || E.CANAL_BOTIN || E.CANAL_FALLOS) cargarMiembros().then(() => iniciarPuente(client, E, icono, (n) => MIEMBROS.has(n), recoger)).catch((x) => console.error('Puente:', x.message));
   if (E.CANAL_ANUNCIOS) iniciarAnuncios().catch((x) => console.error('Anuncios:', x.message));
 });
 
