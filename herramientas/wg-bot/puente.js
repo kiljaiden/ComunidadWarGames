@@ -1,5 +1,7 @@
 /*
   Puente juego -> Discord. Lee Logs\WoWChatLog.txt, que escribe el juego con el addon WG Roster (/wgpuente).
+  Solo Eternal Reapers (HERMANDAD en el .env): se ignora cualquier lista firmada por otra hermandad, y del chat solo se
+  publica a quien está en la lista reciente de conectados, porque el juego no dice de qué hermandad es cada línea.
   - CANAL_CONECTADOS: un solo mensaje que se va actualizando con quién está conectado y dónde.
   - CANAL_CHAT_HERMANDAD: lo que se habla en el canal de Hermandad. Oficiales, susurros, banda y lo demás NO se publican.
 */
@@ -22,8 +24,8 @@ function leerLinea(linea) {
   const canal = x[1], autor = quitarCodigos(x[2]).replace(/^(<[^>]*>|\[|\])+|\]$/g, '').trim(), texto = x[3];
   if (/^(Hermandad|Guild)$/i.test(canal)) return { tipo: 'chat', autor, texto: quitarCodigos(texto) };
   if (/^\d+\. WGP[0-9A-F]{8}$/i.test(canal)) {
-    const w = texto.match(/^WGC1~(\d+)~(\d+)~(\d+)(~.*)?$/);
-    if (w) return { tipo: 'lista', autor, serie: +w[1], parte: +w[2], total: +w[3], cuerpo: w[4] || '' };
+    const w = texto.match(/^WGC2~(\d+)~(\d+)~(\d+)~([^~]*)(~.*)?$/);
+    if (w) return { tipo: 'lista', autor, serie: +w[1], parte: +w[2], total: +w[3], gremio: w[4], cuerpo: w[5] || '' };
   }
   return null;
 }
@@ -83,6 +85,11 @@ async function iniciarPuente(client, E, icono) {
   if (!cCon && !cChat) return;
   const memoria = path.join(__dirname, 'puente-estado.json');
   let est = {}; try { est = JSON.parse(fs.readFileSync(memoria, 'utf8')); } catch (x) { /* primera vez */ }
+  const HERMANDAD = E.HERMANDAD || 'Eternal Reapers';
+  let dentro = new Map(), espera = [];
+  // Conectados de la hermandad vistos hace poco. Lo que no se puede confirmar en 90 s se descarta.
+  const esDeCasa = (n) => Date.now() - (dentro.get(n) || 0) < CADUCA;
+  const repasar = () => { espera = espera.filter((m) => { if (esDeCasa(m.autor)) { cola.push(m.t); return false; } return Date.now() - m.h < 90e3; }); };
   let Z = null, hora = 0, partes = {}, sucio = false, eraViejo = false, cola = [];
 
   const pintar = async () => {
@@ -97,6 +104,7 @@ async function iniciarPuente(client, E, icono) {
     } catch (x) { sucio = true; console.error('Conectados:', x.message); }
   };
   const hablar = async () => {
+    repasar();
     if (!cChat || !cola.length) return;
     let t = ''; while (cola.length && t.length + cola[0].length < 1900) t += cola.shift() + '\n';
     await cChat.send({ content: t, allowedMentions: { parse: [] }, flags: 4 }).catch((x) => console.error('Chat de hermandad:', x.message));
@@ -106,10 +114,11 @@ async function iniciarPuente(client, E, icono) {
   if (!L.length) return console.error('Puente: falta CHAT_LOG en el .env');
   L.forEach((a) => seguir(a, (linea) => {
     const r = leerLinea(linea); if (!r) return;
-    if (r.tipo === 'chat') { if (cChat) cola.push(`**\\[Chat de Hermandad en el Juego\\] ${sinFormato(r.autor)}:** ${sinFormato(r.texto).slice(0, 600)}`); return; }
+    if (r.tipo === 'chat') { if (cChat) espera.push({ autor: r.autor, h: Date.now(), t: `**\\[Chat de Hermandad en el Juego\\] ${sinFormato(r.autor)}:** ${sinFormato(r.texto).slice(0, 600)}` }); return; }
+    if (r.gremio !== HERMANDAD) return;
     const k = r.autor + '~' + r.serie; if (!partes[k]) partes = { [k]: [] };
     partes[k][r.parte - 1] = r.cuerpo;
-    if (partes[k].filter((x) => x !== undefined).length === r.total) { Z = leerZonas(partes[k]); hora = Date.now(); sucio = true; partes = {}; }
+    if (partes[k].filter((x) => x !== undefined).length === r.total) { Z = leerZonas(partes[k]); hora = Date.now(); Z.forEach((P) => P.forEach((p) => dentro.set(p.n, hora))); sucio = true; partes = {}; }
   }));
   setInterval(hablar, 3000); setInterval(pintar, 15000);
   console.log(`Puente con el juego activo:${cCon ? ' conectados en #' + cCon.name : ''}${cChat ? ' chat en #' + cChat.name : ''}`);

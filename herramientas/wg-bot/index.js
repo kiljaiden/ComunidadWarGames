@@ -1,5 +1,5 @@
 /*
-  EternalBot 1.2 · Comunidad Wargames
+  EternalBot 1.3 · exclusivo de la hermandad Eternal Reapers
   Comandos: /roster, /eventos, /addons, /web
   Anuncia en un canal lo que se publica en la web (si configuras CANAL_ANUNCIOS).
   Los iconos subidos a la aplicación del bot se usan escribiendo :nombre: en cualquier texto de la web (:tank:, :clase_mago:…).
@@ -22,6 +22,8 @@ const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 const TIPO = { addon: 'Addon', weakaura: 'WeakAura', guia: 'Videoguía', episodio: 'Episodio', grupo: 'Hermandad', post: 'Artículo', evento: 'Evento', miembro: 'Miembro' };
 const corto = (t, n) => (String(t || '').length > n ? String(t).slice(0, n - 1) + '…' : String(t || ''));
 const link = (id) => (WEB ? `${WEB}/#ver-${id}` : undefined);
+const CASA = 'https://eternalguild.netlify.app';
+const DE_OTRA = /t[aá]rtaro|arequipa/i; // addons hechos para otras hermandades: no se muestran aquí
 
 // Iconos propios del bot: cambia :nombre: por el emoji subido a la aplicación. Si no existe, deja el texto igual.
 const EMO = new Map();
@@ -34,30 +36,30 @@ async function cargarIconos() { const L = await client.application.emojis.fetch(
 function evTs(inicio) { const m = String(inicio || '').match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/); return m ? Date.UTC(+m[1], m[2] - 1, +m[3], +m[4] + 5, +m[5]) : NaN; }
 function evTexto(inicio) { const m = String(inicio || '').match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/); if (!m) return 'Fecha por definir'; const wd = new Date(Date.UTC(+m[1], m[2] - 1, +m[3])).getUTCDay(); return `${DIAS[wd]} ${+m[3]} ${MES[+m[2] - 1]}, ${m[4]}:${m[5]} (Perú)`; }
 
-async function contenido(tipo) {
-  const { data, error } = await sb.from('contenido').select('id, tipo, estado, datos').eq('sitio', 'wg').eq('tipo', tipo).eq('estado', 'publicado');
+async function contenido(tipo, sitio = 'wg') {
+  const { data, error } = await sb.from('contenido').select('id, tipo, estado, datos').eq('sitio', sitio).eq('tipo', tipo).eq('estado', 'publicado');
   if (error) throw error;
   return (data || []).map((r) => Object.assign({ id: r.id, tipo: r.tipo }, r.datos));
 }
 
 const comandos = [
-  new SlashCommandBuilder().setName('roster').setDescription('Muestra el roster de una hermandad')
-    .addStringOption((o) => o.setName('hermandad').setDescription('Nombre de la hermandad (opcional)').setRequired(false)),
-  new SlashCommandBuilder().setName('eventos').setDescription('Próximos eventos y cuántos están apuntados'),
+  new SlashCommandBuilder().setName('roster').setDescription('Muestra el roster de Eternal Reapers'),
+  new SlashCommandBuilder().setName('eventos').setDescription('Próximas fechas de Eternal Reapers'),
   new SlashCommandBuilder().setName('addons').setDescription('Últimos addons y WeakAuras de la comunidad'),
-  new SlashCommandBuilder().setName('web').setDescription('Enlace a la web de la comunidad')
+  new SlashCommandBuilder().setName('web').setDescription('Enlace a la web de Eternal Reapers')
 ].map((c) => c.toJSON());
 
 async function cmdRoster(it) {
-  const q = (it.options.getString('hermandad') || '').toLowerCase();
-  const grupos = (await contenido('grupo')).filter((g) => Array.isArray(g.rosterFull) && g.rosterFull.length);
-  const g = grupos.find((x) => String(x.titulo).toLowerCase().includes(q)) || grupos[0];
-  if (!g) return it.editReply('Todavía no hay rosters sincronizados en la web.');
+  const { data: reg, error } = await sb.from('registros').select('datos').eq('sitio', 'er').eq('col', 'datos').eq('id', 'roster').maybeSingle();
+  if (error) throw error;
+  const R = reg && reg.datos;
+  if (!R || !Array.isArray(R.lista) || !R.lista.length || R.gremio !== 'Eternal Reapers') return it.editReply('Todavía no hay roster sincronizado en la web.');
+  const g = { titulo: 'Eternal Reapers', rosterFull: R.lista, rosterTs: R.ts };
   const L = g.rosterFull; const comp = {}, cf = {};
   L.forEach((x) => { comp[x.c || '?'] = (comp[x.c || '?'] || 0) + 1; cf[x.c || '?'] = x.cf; });
   const ci = (c) => { const i = icono('clase_' + CLASE[c]); return i ? i + ' ' : ''; };
   const top = L.slice().sort((a, b) => a.ri - b.ri || b.l - a.l).slice(0, 10).map((x) => `${ci(x.cf)}**${corto(x.n, 20)}** · ${x.r}${x.gs > 0 ? ' · GS ' + x.gs : ''}`).join('\n');
-  const e = new EmbedBuilder().setColor(ROJO).setTitle(corto(`Roster de ${g.titulo}`, 250)).setURL(link(g.id) || null)
+  const e = new EmbedBuilder().setColor(ROJO).setTitle(corto(`Roster de ${g.titulo}`, 250)).setURL(CASA + '/#roster')
     .setDescription(`${L.length} miembros${g.progreso ? ` · Progreso: ${g.progreso}` : ''}${g.reclutando ? ' · **Reclutando**' : ''}`)
     .addFields(
       { name: 'Composición', value: corto(Object.entries(comp).sort((a, b) => b[1] - a[1]).map(([c, n]) => `${ci(cf[c])}${c}: ${n}`).join('\n'), 1024) || '—', inline: true },
@@ -67,17 +69,15 @@ async function cmdRoster(it) {
 }
 
 async function cmdEventos(it) {
-  const evs = (await contenido('evento')).filter((e) => evTs(e.inicio) > Date.now() - 3 * 36e5).sort((a, b) => evTs(a.inicio) - evTs(b.inicio)).slice(0, 6);
+  const evs = (await contenido('evento', 'er')).filter((e) => evTs(e.inicio) > Date.now() - 3 * 36e5).sort((a, b) => evTs(a.inicio) - evTs(b.inicio)).slice(0, 6);
   if (!evs.length) return it.editReply('No hay eventos programados por ahora.');
-  const { data: asis } = await sb.from('registros').select('datos').eq('sitio', 'wg').eq('col', 'asistencia');
-  const cuenta = (id) => { const c = { tanque: 0, sanador: 0, dps: 0, suplente: 0 }; (asis || []).forEach((r) => { const v = r.datos && r.datos.m && r.datos.m[id]; if (c[v] !== undefined) c[v]++; }); return c; };
-  const e = new EmbedBuilder().setColor(HIELO).setTitle('Próximos eventos').setURL(WEB ? `${WEB}/#eventos` : null);
-  evs.forEach((ev) => { const c = cuenta(ev.id); e.addFields({ name: emo(ev.titulo, 250), value: corto(`${evTexto(ev.inicio)}${ev.juego ? ' · ' + ev.juego : ''}\nApuntados: ${icono('tank')} ${c.tanque} tanques, ${icono('heal')} ${c.sanador} sanadores, ${icono('dps')} ${c.dps} DPS, ${c.suplente} suplentes${link(ev.id) ? `\n[Apúntate en la web](${link(ev.id)})` : ''}`, 1024) }); });
+  const e = new EmbedBuilder().setColor(HIELO).setTitle('Próximos eventos').setURL(CASA + '/#bandas');
+  evs.forEach((ev) => { e.addFields({ name: emo(ev.titulo, 250), value: corto(`${evTexto(ev.inicio)}${ev.juego ? ' · ' + ev.juego : ''}${ev.lugar ? '\n' + ev.lugar : ''}${ev.resumen ? '\n' + emo(ev.resumen, 400) : ''}`, 1024) }); });
   return it.editReply({ embeds: [e] });
 }
 
 async function cmdAddons(it) {
-  const items = (await contenido('addon')).concat(await contenido('weakaura')).sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || ''))).slice(0, 8);
+  const items = (await contenido('addon')).concat(await contenido('weakaura')).filter((x) => !DE_OTRA.test(x.titulo)).sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || ''))).slice(0, 8);
   if (!items.length) return it.editReply('Todavía no hay addons publicados.');
   const e = new EmbedBuilder().setColor(AMBAR).setTitle('Addons y WeakAuras').setURL(WEB ? `${WEB}/#addons` : null)
     .setDescription(items.map((x) => `**${corto(x.titulo, 60)}** · ${TIPO[x.tipo]}${x.version ? ' · ' + x.version : ''}${x.vers ? ' · ' + x.vers : ''}${link(x.id) ? ` · [ver](${link(x.id)})` : ''}`).join('\n').slice(0, 4000));
@@ -99,7 +99,7 @@ client.once('ready', async () => {
 client.on('interactionCreate', async (it) => {
   if (!it.isChatInputCommand()) return;
   try {
-    if (it.commandName === 'web') return it.reply({ content: WEB ? `La web de la Comunidad Wargames: ${WEB}` : 'Configura WEB_URL en el .env del bot.', ephemeral: false });
+    if (it.commandName === 'web') return it.reply({ content: `La web de Eternal Reapers: ${CASA}`, ephemeral: false });
     await it.deferReply();
     if (it.commandName === 'roster') return await cmdRoster(it);
     if (it.commandName === 'eventos') return await cmdEventos(it);
@@ -115,10 +115,10 @@ client.on('interactionCreate', async (it) => {
 async function iniciarAnuncios() {
   const canal = await client.channels.fetch(E.CANAL_ANUNCIOS);
   if (!canal || !canal.isTextBased()) throw new Error('CANAL_ANUNCIOS no es un canal de texto');
-  const { data } = await sb.from('contenido').select('sitio, id').in('sitio', ['wg', 'er']).eq('estado', 'publicado');
+  const { data } = await sb.from('contenido').select('sitio, id').eq('sitio', 'er').eq('estado', 'publicado');
   const vistos = new Set((data || []).map((r) => r.sitio + r.id));
   sb.channel('wg-bot-contenido').on('postgres_changes', { event: '*', schema: 'public', table: 'contenido' }, async (p) => {
-    const r = p.new; if (!r || r.estado !== 'publicado' || vistos.has(r.sitio + r.id)) return;
+    const r = p.new; if (!r || r.sitio !== 'er' || r.estado !== 'publicado' || vistos.has(r.sitio + r.id)) return;
     vistos.add(r.sitio + r.id); if (r.tipo === 'miembro') return;
     const d = r.datos || {};
     const e = new EmbedBuilder().setColor(ROJO).setTitle(emo(d.titulo || 'Nuevo en la web', 250)).setURL(r.sitio === 'er' ? 'https://eternalguild.netlify.app/#' + (r.tipo === 'evento' ? 'bandas' : 'noticias') : link(r.id) || null)

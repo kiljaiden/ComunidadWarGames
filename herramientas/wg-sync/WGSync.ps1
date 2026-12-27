@@ -1,5 +1,5 @@
 ﻿<#
-  WG Sync 1.3 · Comunidad Wargames
+  WG Sync 1.4 · Comunidad Wargames
   Sube el roster y el banco de hermandad que anota el addon WG Roster a tus webs (Supabase).
 
   Cómo funciona:
@@ -128,17 +128,17 @@ function Leer-EnVivo {
     $script:pos += $fin + 1
     $texto = [Text.Encoding]::UTF8.GetString($b, 0, $fin + 1)
   } finally { $fs.Dispose() }
-  foreach ($m in [regex]::Matches($texto, '(?m)^\d{1,2}/\d{1,2} [\d:.]+\s{2}(?:\|Hchannel:[^|]*\|h)?\[\d+\. WGP[0-9A-F]{8}\](?:\|h)? [^:]+: WGC1~(\d+)~(\d+)~(\d+)([^\r\n]*)')) {
+  foreach ($m in [regex]::Matches($texto, '(?m)^\d{1,2}/\d{1,2} [\d:.]+\s{2}(?:\|Hchannel:[^|]*\|h)?\[\d+\. WGP[0-9A-F]{8}\](?:\|h)? [^:]+: WGC2~(\d+)~(\d+)~(\d+)~([^~\r\n]*)([^\r\n]*)')) {
     $serie = $m.Groups[1].Value; $total = [int]$m.Groups[3].Value
     if (-not $script:partes.ContainsKey($serie)) { $script:partes = @{ $serie = @{} } }
-    $script:partes[$serie][[int]$m.Groups[2].Value] = $m.Groups[4].Value
+    $script:partes[$serie][[int]$m.Groups[2].Value] = $m.Groups[5].Value
     if ($script:partes[$serie].Count -eq $total) {
       $zonas = @{}
       foreach ($t in ((1..$total | ForEach-Object { $script:partes[$serie][$_] }) -join '').Split('~')) {
         $i = $t.IndexOf('>'); if ($i -lt 0) { continue }
         foreach ($p in $t.Substring($i + 1).Split(',')) { $nom = $p.Split(':')[0]; if ($nom) { $zonas[$nom] = $t.Substring(0, $i) } }
       }
-      $script:enVivo = $zonas; $script:partes = @{}
+      $script:enVivo = $zonas; $script:gremioVivo = $m.Groups[4].Value; $script:partes = @{}
     }
   }
 }
@@ -171,7 +171,7 @@ while ($true) {
     }
     if (-not $UnaVez) {
       Leer-EnVivo
-      if ($base -and $script:enVivo -and ((Get-Date) - $ultimaVez).TotalSeconds -ge 110) {
+      if ($base -and $script:enVivo -and $base.gremio -eq $script:gremioVivo -and ((Get-Date) - $ultimaVez).TotalSeconds -ge 110) {
         Poner-EnVivo $base $script:enVivo; $script:enVivo = $null; $ultimaVez = Get-Date
         Subir $base -EnVivo
       }

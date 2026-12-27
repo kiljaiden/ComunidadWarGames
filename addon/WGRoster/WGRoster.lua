@@ -1,4 +1,4 @@
--- WG Roster 1.4 · Comunidad Wargames
+-- WG Roster 1.5 · Comunidad Wargames
 -- Exporta el roster de tu hermandad (WoW 3.3.5) en un texto que se pega en el Panel de la web.
 -- Uso: /wgroster  -> se abre una ventana con el texto ya seleccionado. Copia con Ctrl+C.
 -- No exporta notas de oficial ni notas públicas: solo nombre, nivel, clase, rango, si está en línea y la raza.
@@ -384,7 +384,12 @@ local puente = CreateFrame("Frame")
 local cola, porVaciar, reloj, proxima, anterior, repeticiones, serie = {}, false, 0, 25, nil, 0, 0
 local canalNombre, canalClave
 
-local function activo() return WGRosterDB and WGRosterDB.puente and IsInGuild() end
+-- El puente queda atado a la hermandad donde se encendió: con personajes de otra no envía nada
+local function activo()
+  if not (WGRosterDB and WGRosterDB.puente and IsInGuild()) then return false end
+  if WGRosterDB.puente == true then WGRosterDB.puente = "Eternal Reapers" end
+  return GetGuildInfo("player") == WGRosterDB.puente
+end
 
 local function limpio(t) return (tostring(t or "?"):gsub("[~>,:|%c]", " ")) end
 
@@ -398,7 +403,7 @@ local function canal()
   return n
 end
 
--- Mensajes de 250 letras como mucho: WGC1~serie~parte~total~Zona>Nombre:nivel:clase,...~Zona>...
+-- Mensajes de 250 letras como mucho: WGC2~serie~parte~total~Hermandad~Zona>Nombre:nivel:clase,...~Zona>...
 local function partes()
   local zonas, orden = {}, {}
   for i = 1, GetNumGuildMembers(true) do
@@ -416,7 +421,7 @@ local function partes()
     local abierta = false
     for _, n in ipairs(zonas[z]) do
       local trozo = abierta and ("," .. n) or ("~" .. z .. ">" .. n)
-      if #actual + #trozo > 225 then
+      if #actual + #trozo > 200 then
         L[#L + 1] = actual
         actual, trozo = "", "~" .. z .. ">" .. n
       end
@@ -434,7 +439,7 @@ local function anotar()
   if todo == anterior and repeticiones < 4 then repeticiones = repeticiones + 1 return end
   anterior, repeticiones, serie = todo, 0, (serie + 1) % 1000
   cola = {}
-  for i, t in ipairs(L) do cola[i] = "WGC1~" .. serie .. "~" .. i .. "~" .. #L .. t end
+  for i, t in ipairs(L) do cola[i] = "WGC2~" .. serie .. "~" .. i .. "~" .. #L .. "~" .. limpio(WGRosterDB.puente) .. t end
 end
 
 local pedido = false
@@ -465,10 +470,12 @@ end)
 SLASH_WGPUENTE1 = "/wgpuente"
 SlashCmdList["WGPUENTE"] = function()
   WGRosterDB = WGRosterDB or {}
-  WGRosterDB.puente = not WGRosterDB.puente or nil
+  local guild = GetGuildInfo("player")
+  if not guild then DEFAULT_CHAT_FRAME:AddMessage("|cffC81E2BWG Roster:|r no perteneces a una hermandad.") return end
+  if activo() then WGRosterDB.puente = nil else WGRosterDB.puente = guild end
   if WGRosterDB.puente then
     LoggingChat(true); reloj, proxima, anterior = 0, 3, nil
-    DEFAULT_CHAT_FRAME:AddMessage("|cffC81E2BWG Roster:|r puente con Discord encendido. El chat de hermandad y los conectados se publican mientras EternalBot esté abierto.")
+    DEFAULT_CHAT_FRAME:AddMessage("|cffC81E2BWG Roster:|r puente con Discord encendido solo para " .. guild .. ". El chat de hermandad y los conectados se publican mientras EternalBot esté abierto.")
   else
     LoggingChat(false); cola = {}
     if canalNombre then LeaveChannelByName(canalNombre) end
