@@ -76,7 +76,7 @@ function seguirCarpeta(ruta, alLeer, alEmpezar) {
         let a = A.get(n);
         if (!a) {
           a = { pos: primera ? s.size : 0, resto: '', dec: new StringDecoder('utf8') }; A.set(n, a);
-          if (primera && Date.now() - s.mtimeMs < CADUCA) { const m = Math.min(s.size, 262144); (await leer(f, s.size - m, m)).toString('utf8').split('\n').slice(1).forEach((l) => alEmpezar(l, n, s.mtimeMs)); }
+          if (primera && Date.now() - s.mtimeMs < CADUCA) { const m = Math.min(s.size, 2097152); (await leer(f, s.size - m, m)).toString('utf8').split('\n').slice(1).forEach((l) => alEmpezar(l, n, s.mtimeMs)); }
         }
         if (s.size < a.pos) { a.pos = 0; a.resto = ''; a.dec = new StringDecoder('utf8'); }
         if (s.size === a.pos) continue;
@@ -86,10 +86,10 @@ function seguirCarpeta(ruta, alLeer, alEmpezar) {
       primera = false;
     } catch (x) { if (x.code !== 'ENOENT') console.error('Puente:', x.message); } finally { ocupado = false; }
   };
-  mirar(); return setInterval(mirar, 2000);
+  mirar(); return setInterval(mirar, 300);
 }
 
-async function iniciarPuente(client, E, icono, esMiembro = () => true) {
+async function iniciarPuente(client, E, icono, esMiembro = (n, seguro) => !seguro) {
   const canal = async (id, n) => { if (!id) return null; const c = await client.channels.fetch(id).catch((x) => { console.error(`${n}: ${x.message}. ¿EternalBot está en ese Discord y puede ver el canal?`); return null; }); return c && c.isTextBased() ? c : null; };
   const [cCon, cChat] = await Promise.all([canal(E.CANAL_CONECTADOS, 'CANAL_CONECTADOS'), canal(E.CANAL_CHAT_HERMANDAD, 'CANAL_CHAT_HERMANDAD')]);
   if (!cCon && !cChat) return;
@@ -100,7 +100,8 @@ async function iniciarPuente(client, E, icono, esMiembro = () => true) {
   // Conectados de la hermandad vistos hace poco. Lo que no se puede confirmar en 90 s se descarta.
   // Cada archivo es una sesión de juego: vale solo si ESA sesión envió hace poco la lista de la hermandad.
   const esDeCasa = (n, ses) => Date.now() - ((sesiones.get(ses) || new Map()).get(n) || 0) < CADUCA;
-  const repasar = () => { espera = espera.filter((m) => { if (esDeCasa(m.autor, m.ses)) { cola.push(m.t); return false; } return Date.now() - m.h < 90e3; }); };
+  const sesionDeCasa = (ses) => Date.now() - Math.max(0, ...(sesiones.get(ses) || new Map()).values()) < CADUCA;
+  const repasar = () => { espera = espera.filter((m) => { if (esDeCasa(m.autor, m.ses) || (sesionDeCasa(m.ses) && esMiembro(m.autor, true))) { cola.push(m.t); return false; } return Date.now() - m.h < 90e3; }); };
   const partes = {};
   let Z = null, hora = 0, sucio = false, eraViejo = false, cola = [];
 
@@ -139,7 +140,7 @@ async function iniciarPuente(client, E, icono, esMiembro = () => true) {
     if (r.tipo === 'lista') return lista(r, ses, Date.now());
     if (cChat) espera.push({ ses, autor: r.autor, h: Date.now(), t: `**\\[Chat de Hermandad en el Juego\\] ${sinFormato(r.autor)}:** ${sinFormato(r.texto).slice(0, 600)}` });
   }, (linea, ses, cuando) => { const r = leerLinea(linea); if (r && r.tipo === 'lista') lista(r, ses, cuando); }));
-  setInterval(hablar, 3000); setInterval(pintar, 15000);
+  setInterval(hablar, 700); setInterval(pintar, 5000);
   console.log(`Puente con el juego activo:${cCon ? ' conectados en #' + cCon.name : ''}${cChat ? ' chat en #' + cChat.name : ''}`);
 }
 

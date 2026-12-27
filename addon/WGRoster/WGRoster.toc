@@ -2,7 +2,7 @@
 ## Title: |cffC81E2BWG|r Roster
 ## Notes: Exporta el roster y el banco de tu hermandad para las webs de la Comunidad Wargames. Escribe /wgroster
 ## Author: Comunidad Wargames
-## Version: 1.6
+## Version: 1.7
 ## SavedVariables: WGRosterDB, WGRosterRazas, WGRosterGS
 Canal.lua
 WGRoster.lua

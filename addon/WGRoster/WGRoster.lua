@@ -1,4 +1,4 @@
--- WG Roster 1.6 · Comunidad Wargames
+-- WG Roster 1.7 · Comunidad Wargames
 -- Exporta el roster de tu hermandad (WoW 3.3.5) en un texto que se pega en el Panel de la web.
 -- Uso: /wgroster  -> se abre una ventana con el texto ya seleccionado. Copia con Ctrl+C.
 -- No exporta notas de oficial ni notas públicas: solo nombre, nivel, clase, rango, si está en línea y la raza.
@@ -437,17 +437,34 @@ local function anotar()
   if todo == anterior and repeticiones < 4 then repeticiones = repeticiones + 1 return end
   anterior, repeticiones, serie = todo, 0, (serie + 1) % 1000
   for i, t in ipairs(L) do cola[#cola + 1] = "WGC2~" .. serie .. "~" .. i .. "~" .. #L .. "~" .. limpio(WGRosterDB.puente) .. t end
-  vaciarLista = #L * 1.5 + 4
+  vaciarLista = #L * 1.1 + 2
+end
+
+-- El juego guarda el registro en memoria y solo lo escribe en el disco cada 48 KB: por eso el chat tardaba minutos.
+-- ListChannels() anota ahí tus canales sin mandar nada al servidor; repetida, llena esa memoria y el juego escribe todo.
+local function escribirYa()
+  LoggingChat(true)
+  local largo, C = 0, { GetChannelList() }
+  for _, v in ipairs(C) do if type(v) == "string" then largo = largo + #v + 6 end end
+  local veces = math.min(2400, math.ceil(50000 / (largo + 20)))
+  local F = { GetFramesRegisteredForEvent("CHAT_MSG_CHANNEL_LIST") } -- nadie lo ve ni gasta tiempo en ello
+  for _, f in ipairs(F) do f:UnregisterEvent("CHAT_MSG_CHANNEL_LIST") end
+  for _ = 1, veces do ListChannels() end
+  for _, f in ipairs(F) do f:RegisterEvent("CHAT_MSG_CHANNEL_LIST") end
 end
 
 local pedido = false
+puente:RegisterEvent("CHAT_MSG_SYSTEM")
 puente:RegisterEvent("PLAYER_ENTERING_WORLD")
 puente:RegisterEvent("GUILD_ROSTER_UPDATE")
 puente:RegisterEvent("CHAT_MSG_GUILD")
-puente:SetScript("OnEvent", function(self, evento)
+puente:SetScript("OnEvent", function(self, evento, texto)
   if not activo() then return end
   if evento == "PLAYER_ENTERING_WORLD" then LoggingChat(true)
   elseif evento == "CHAT_MSG_GUILD" then porVaciar = true
+  elseif evento == "CHAT_MSG_SYSTEM" then
+    -- Alguien entra o sale: la lista se pide antes, como mucho cada 20 segundos
+    if texto and (texto:find("se ha conectado", 1, true) or texto:find("se ha desconectado", 1, true)) then proxima = math.min(proxima, math.max(20, reloj + 3)) end
   elseif pedido then pedido = false; anotar() end
 end)
 
@@ -468,8 +485,8 @@ puente:SetScript("OnUpdate", function(self, dt)
     vaciarLista = vaciarLista - dt
     if vaciarLista <= 0 then vaciarLista, porVaciar = nil, true end
   end
-  -- Apagar y encender el registro obliga al juego a escribir lo que tenga guardado
-  if porVaciar and vaciado >= 4 then porVaciar, vaciado = false, 0; LoggingChat(false); LoggingChat(true) end
+  -- Segundo y medio entre escrituras para juntar mensajes seguidos; en combate se espacia para no dar tirones
+  if porVaciar and vaciado >= (InCombatLockdown() and 15 or 1.5) then porVaciar, vaciado = false, 0; escribirYa() end
 end)
 
 SLASH_WGPUENTE1 = "/wgpuente"
