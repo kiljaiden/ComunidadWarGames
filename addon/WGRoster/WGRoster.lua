@@ -1,4 +1,4 @@
--- WG Roster 1.8 · Comunidad Wargames
+-- WG Roster 1.9 · Comunidad Wargames
 -- Exporta el roster de tu hermandad (WoW 3.3.5) en un texto que se pega en el Panel de la web.
 -- Uso: /wgroster  -> se abre una ventana con el texto ya seleccionado. Copia con Ctrl+C.
 -- No exporta notas de oficial ni notas públicas: solo nombre, nivel, clase, rango, si está en línea y la raza.
@@ -494,6 +494,13 @@ puente:SetScript("OnUpdate", function(self, dt)
   -- Segundo y medio entre escrituras para juntar mensajes seguidos; en combate se espacia para no dar tirones
   if porVaciar and vaciado >= (InCombatLockdown() and 15 or 1.5) then porVaciar, vaciado = false, 0; escribirYa() end
 end)
+
+-- Para Banda.lua (botín y fallos)
+WGPuente = {
+  Activo = activo,
+  Hermandad = function() return WGRosterDB and WGRosterDB.puente or "" end,
+  Enviar = function(m) if activo() then cola[#cola + 1] = m; vaciarLista = math.max(vaciarLista or 0, #cola * 1.1 + 2) end end,
+}
 
 SLASH_WGPUENTE1 = "/wgpuente"
 SlashCmdList["WGPUENTE"] = function(orden)

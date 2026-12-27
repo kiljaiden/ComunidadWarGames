@@ -1,6 +1,6 @@
 /*
-  EternalBot 1.7 · exclusivo de la hermandad Eternal Reapers
-  Comandos: /roster, /eventos, /addons, /web
+  EternalBot 1.8 · exclusivo de la hermandad Eternal Reapers
+  Comandos: /roster, /eventos, /addons, /fallos, /web
   Anuncia en un canal lo que se publica en la web (si configuras CANAL_ANUNCIOS).
   Los iconos subidos a la aplicación del bot se usan escribiendo :nombre: en cualquier texto de la web (:tank:, :clase_mago:…).
   Solo lee datos públicos de la web con la clave anon de Supabase.
@@ -9,6 +9,7 @@ require('dotenv').config();
 const { Client, GatewayIntentBits, REST, Routes, SlashCommandBuilder, EmbedBuilder } = require('discord.js');
 const { createClient } = require('@supabase/supabase-js');
 const { iniciarPuente } = require('./puente');
+const { resumen } = require('./banda');
 
 const E = process.env;
 for (const k of ['DISCORD_TOKEN', 'DISCORD_APP_ID', 'DISCORD_GUILD_ID', 'SUPABASE_URL', 'SUPABASE_ANON_KEY']) {
@@ -51,6 +52,7 @@ const comandos = [
   new SlashCommandBuilder().setName('roster').setDescription('Muestra el roster de Eternal Reapers'),
   new SlashCommandBuilder().setName('eventos').setDescription('Próximas fechas de Eternal Reapers'),
   new SlashCommandBuilder().setName('addons').setDescription('Últimos addons y WeakAuras de la comunidad'),
+  new SlashCommandBuilder().setName('fallos').setDescription('Fallos de banda: quién falla más y en qué').addIntegerOption((o) => o.setName('dias').setDescription('Cuántos días atrás (30 si no dices nada)').setMinValue(1).setMaxValue(365)).addStringOption((o) => o.setName('jugador').setDescription('Ver solo los de un personaje')),
   new SlashCommandBuilder().setName('web').setDescription('Enlace a la web de Eternal Reapers')
 ].map((c) => c.toJSON());
 
@@ -107,9 +109,9 @@ client.once('ready', async () => {
   console.log(`EternalBot conectado como ${client.user.tag}`);
   const rest = new REST({ version: '10' }).setToken(E.DISCORD_TOKEN);
   await rest.put(Routes.applicationGuildCommands(E.DISCORD_APP_ID, E.DISCORD_GUILD_ID), { body: comandos });
-  console.log('Comandos /roster, /eventos, /addons y /web listos.');
+  console.log('Comandos /roster, /eventos, /addons, /fallos y /web listos.');
   await cargarIconos().catch((x) => console.error('Iconos:', x.message));
-  if (E.CANAL_CONECTADOS || E.CANAL_CHAT_HERMANDAD) cargarMiembros().then(() => iniciarPuente(client, E, icono, (n) => MIEMBROS.has(n))).catch((x) => console.error('Puente:', x.message));
+  if (E.CANAL_CONECTADOS || E.CANAL_CHAT_HERMANDAD || E.CANAL_BOTIN || E.CANAL_FALLOS) cargarMiembros().then(() => iniciarPuente(client, E, icono, (n) => MIEMBROS.has(n))).catch((x) => console.error('Puente:', x.message));
   if (E.CANAL_ANUNCIOS) iniciarAnuncios().catch((x) => console.error('Anuncios:', x.message));
 });
 
@@ -117,6 +119,10 @@ client.on('interactionCreate', async (it) => {
   if (!it.isChatInputCommand()) return;
   try {
     if (it.commandName === 'web') return it.reply({ content: `La web de Eternal Reapers: ${CASA}`, ephemeral: false });
+    if (it.commandName === 'fallos') {
+      const R = resumen(it.options.getInteger('dias') || 30, it.options.getString('jugador') || '');
+      return it.reply(R ? { embeds: [new EmbedBuilder().setColor(ROJO).setTitle(corto(R.titulo, 250)).setDescription(R.texto).setFooter({ text: `${R.total} fallos apuntados por Raid Roll Remix` })], ephemeral: true } : { content: 'No hay fallos apuntados en ese tiempo.', ephemeral: true });
+    }
     await it.deferReply();
     if (it.commandName === 'roster') return await cmdRoster(it);
     if (it.commandName === 'eventos') return await cmdEventos(it);

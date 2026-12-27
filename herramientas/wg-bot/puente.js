@@ -3,11 +3,13 @@
   Solo Eternal Reapers (HERMANDAD en el .env): se ignora cualquier lista firmada por otra hermandad, y del chat solo se
   publica a quien está en la lista reciente de conectados, porque el juego no dice de qué hermandad es cada línea.
   - CANAL_CONECTADOS: un solo mensaje que se va actualizando con quién está conectado y dónde.
+  - CANAL_BOTIN y CANAL_FALLOS: botín y fallos de las bandas de la hermandad (ver banda.js).
   - CANAL_CHAT_HERMANDAD: lo que se habla en el canal de Hermandad. Oficiales, susurros, banda y lo demás NO se publican.
 */
 const fs = require('fs');
 const path = require('path');
 const { StringDecoder } = require('string_decoder');
+const Banda = require('./banda');
 
 const CLASE = { W: 'guerrero', P: 'paladin', K: 'dk', H: 'cazador', S: 'chaman', R: 'picaro', D: 'druida', M: 'mago', I: 'sacerdote', L: 'brujo' };
 const CADUCA = 8 * 60e3; // el addon escribe como mucho cada cinco minutos
@@ -27,6 +29,7 @@ function leerLinea(linea) {
   if (!tipo.startsWith('GUILD') && /^\d+\. Wargames$/i.test(canal)) {
     const w = texto.match(/^WGC2~(\d+)~(\d+)~(\d+)~([^~]*)(~.*)?$/);
     if (w) return { tipo: 'lista', autor, serie: +w[1], parte: +w[2], total: +w[3], gremio: w[4], cuerpo: w[5] || '' };
+    const b = Banda.leerBanda(texto); if (b) return { tipo: 'banda', autor, ...b };
   }
   return null;
 }
@@ -94,8 +97,9 @@ const senal = (t) => { if (process.env.ETERNALBOT_APP) console.log(t); };
 
 async function iniciarPuente(client, E, icono, esMiembro = (n, seguro) => !seguro) {
   const canal = async (id, n) => { if (!id) return null; const c = await client.channels.fetch(id).catch((x) => { console.error(`${n}: ${x.message}. ¿EternalBot está en ese Discord y puede ver el canal?`); return null; }); return c && c.isTextBased() ? c : null; };
-  const [cCon, cChat] = await Promise.all([canal(E.CANAL_CONECTADOS, 'CANAL_CONECTADOS'), canal(E.CANAL_CHAT_HERMANDAD, 'CANAL_CHAT_HERMANDAD')]);
-  if (!cCon && !cChat) return;
+  const [cBot, cFal, cCon, cChat] = await Promise.all([canal(E.CANAL_BOTIN, 'CANAL_BOTIN'), canal(E.CANAL_FALLOS, 'CANAL_FALLOS'), canal(E.CANAL_CONECTADOS, 'CANAL_CONECTADOS'), canal(E.CANAL_CHAT_HERMANDAD, 'CANAL_CHAT_HERMANDAD')]);
+  if (!cCon && !cChat && !cBot && !cFal) return;
+  const banda = Banda.crear({ canalBotin: cBot, canalFallos: cFal, icono });
   const memoria = path.join(__dirname, 'puente-estado.json');
   let est = {}; try { est = JSON.parse(fs.readFileSync(memoria, 'utf8')); } catch (x) { /* primera vez */ }
   const HERMANDAD = E.HERMANDAD || 'Eternal Reapers';
@@ -106,12 +110,13 @@ async function iniciarPuente(client, E, icono, esMiembro = (n, seguro) => !segur
   const sesionDeCasa = (ses) => Date.now() - Math.max(0, ...(sesiones.get(ses) || new Map()).values()) < CADUCA;
   const repasar = () => { espera = espera.filter((m) => { if (esDeCasa(m.autor, m.ses) || (sesionDeCasa(m.ses) && esMiembro(m.autor, true))) { cola.push(m.t); return false; } return Date.now() - m.h < 90e3; }); };
   // Con dos cuentas de la hermandad abiertas a la vez, cada mensaje está en los dos registros: solo vale el primero
+  // Lo mismo con el botín y los fallos, que además llegan por el canal compartido desde cada personaje que los envía.
   let vistos = [];
-  const repetido = (r, ses) => {
-    const h = Date.now(); vistos = vistos.filter((v) => h - v.h < 60e3);
-    const v = vistos.find((x) => x.autor === r.autor && x.texto === r.texto && !x.ses.has(ses));
-    if (v) { v.ses.add(ses); return true; }
-    vistos.push({ autor: r.autor, texto: r.texto, h, ses: new Set([ses]) }); return false;
+  const repetido = (clave, origen) => {
+    const h = Date.now(); vistos = vistos.filter((v) => h - v.h < 120e3);
+    const v = vistos.find((x) => x.clave === clave && !x.de.has(origen));
+    if (v) { v.de.add(origen); return true; }
+    vistos.push({ clave, h, de: new Set([origen]) }); return false;
   };
   const partes = {};
   let Z = null, hora = 0, sucio = false, eraViejo = false, cola = [];
@@ -150,11 +155,15 @@ async function iniciarPuente(client, E, icono, esMiembro = (n, seguro) => !segur
   L.forEach((a) => seguirCarpeta(a, (linea, ses) => {
     const r = leerLinea(linea); if (!r) return;
     if (r.tipo === 'lista') return lista(r, ses, Date.now());
-    if (repetido(r, ses)) return;
+    if (r.tipo === 'banda') {
+      if (r.gremio === HERMANDAD && esMiembro(r.autor) && !repetido(r.clave, ses + '~' + r.autor)) banda.recibir(r);
+      return;
+    }
+    if (repetido(r.autor + '~' + r.texto, ses)) return;
     if (cChat) espera.push({ ses, autor: r.autor, h: Date.now(), t: `**\\[Chat de Hermandad en el Juego\\] ${sinFormato(r.autor)}:** ${sinFormato(r.texto).slice(0, 600)}` });
   }, (linea, ses, cuando) => { const r = leerLinea(linea); if (r && r.tipo === 'lista') lista(r, ses, cuando); }));
-  setInterval(hablar, 700); setInterval(pintar, 5000);
-  console.log(`Puente con el juego activo:${cCon ? ' conectados en #' + cCon.name : ''}${cChat ? ' chat en #' + cChat.name : ''}`);
+  setInterval(hablar, 700); setInterval(pintar, 5000); setInterval(banda.publicar, 2500);
+  console.log(`Puente con el juego activo:${cCon ? ' conectados en #' + cCon.name : ''}${cChat ? ' chat en #' + cChat.name : ''}${cBot ? ' botín en #' + cBot.name : ''}${cFal ? ' fallos en #' + cFal.name : ''}`);
 }
 
 module.exports = { iniciarPuente, leerLinea, leerZonas, tarjeta };
