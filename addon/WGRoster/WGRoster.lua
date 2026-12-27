@@ -1,4 +1,4 @@
--- WG Roster 1.3 · Comunidad Wargames
+-- WG Roster 1.4 · Comunidad Wargames
 -- Exporta el roster de tu hermandad (WoW 3.3.5) en un texto que se pega en el Panel de la web.
 -- Uso: /wgroster  -> se abre una ventana con el texto ya seleccionado. Copia con Ctrl+C.
 -- No exporta notas de oficial ni notas públicas: solo nombre, nivel, clase, rango, si está en línea y la raza.
@@ -182,32 +182,41 @@ local function crearVentana()
   sel:SetScript("OnClick", function() edit:SetFocus(); edit:HighlightText() end)
 end
 
-local function exportar()
+-- Anota el roster en WGRosterDB. Devuelve las líneas y cuántos tienen raza y GearScore
+local function construir()
   local guild = GetGuildInfo("player")
-  if not guild then
-    DEFAULT_CHAT_FRAME:AddMessage("|cffC81E2BWG Roster:|r no perteneces a una hermandad.")
-    return
-  end
+  if not guild then return end
   local lineas = { "WGR1;" .. limpiar(guild) .. ";" .. limpiar(GetRealmName()) .. ";" .. date("%Y-%m-%d %H:%M") }
   local total = GetNumGuildMembers(true)
   local conRaza, conGS = 0, 0
   escanearGrupo()
   anotarGS("player")
   for i = 1, total do
-    local name, rank, rankIndex, level, class, _, _, _, online, _, classFile = GetGuildRosterInfo(i)
+    local name, rank, rankIndex, level, class, zona, _, _, online, _, classFile = GetGuildRosterInfo(i)
     if name then
       local raza = (WGRosterRazas and WGRosterRazas[name]) or ""
       if raza ~= "" then conRaza = conRaza + 1 end
       local gs = WGRosterGS and WGRosterGS[name] and WGRosterGS[name].gs or 0
       if gs > 0 then conGS = conGS + 1 end
-      lineas[#lineas + 1] = table.concat({ limpiar(name), level or 0, limpiar(class), limpiar(rank), rankIndex or 9, online and 1 or 0, limpiar(classFile), limpiar(raza), gs }, ";")
+      lineas[#lineas + 1] = table.concat({ limpiar(name), level or 0, limpiar(class), limpiar(rank), rankIndex or 9, online and 1 or 0, limpiar(classFile), limpiar(raza), gs, online and limpiar(zona or "") or "" }, ";")
     end
   end
   -- Se guarda también en WTF/Account/<cuenta>/SavedVariables/WGRoster.lua al salir del juego,
   -- para que un programa en tu PC pueda subirlo solo en el futuro.
+  -- Si la lista del juego viene incompleta, se conserva la anterior.
+  if total == 0 or #lineas - 1 < total then return lineas, conRaza, conGS end
   WGRosterDB = WGRosterDB or {}
   WGRosterDB.texto = table.concat(lineas, "\n")
   WGRosterDB.fecha = date("%Y-%m-%d %H:%M")
+  return lineas, conRaza, conGS
+end
+
+local function exportar()
+  local lineas, conRaza, conGS = construir()
+  if not lineas then
+    DEFAULT_CHAT_FRAME:AddMessage("|cffC81E2BWG Roster:|r no perteneces a una hermandad.")
+    return
+  end
   if not frame then crearVentana() end
   edit:SetText(table.concat(lineas, "\n"))
   frame:Show()
@@ -217,8 +226,16 @@ end
 
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("GUILD_ROSTER_UPDATE")
+local ultimaNota = -60
 ev:SetScript("OnEvent", function()
-  if esperando then esperando = false; exportar() end
+  if esperando then esperando = false; ultimaNota = GetTime(); exportar()
+  -- Se anota solo: basta /reload o salir del juego para que WG Sync lo suba
+  elseif GetTime() - ultimaNota >= 60 then ultimaNota = GetTime(); construir() end
+end)
+local pedir = 45
+ev:SetScript("OnUpdate", function(self, dt)
+  pedir = pedir + dt
+  if pedir >= 60 then pedir = 0; if IsInGuild() then GuildRoster() end end
 end)
 
 -- Anota razas de los miembros de la hermandad que ves en el juego
@@ -354,4 +371,107 @@ SlashCmdList["WGROSTER"] = function()
     if not esperando then self:SetScript("OnUpdate", nil) return end
     if espera > 2 then esperando = false; self:SetScript("OnUpdate", nil); exportar() end
   end)
+end
+
+-- ---------------------------------------------------------------------------
+-- Puente con Discord (EternalBot). Apagado por defecto: /wgpuente lo enciende.
+-- El juego no puede conectarse a internet: escribe en Logs\WoWChatLog.txt y el
+-- bot lee ese archivo. La lista de conectados se anota en un canal privado con
+-- contraseña donde solo estás tú, para que el juego la guarde en el registro.
+-- ---------------------------------------------------------------------------
+local LETRA = { WARRIOR = "W", PALADIN = "P", DEATHKNIGHT = "K", HUNTER = "H", SHAMAN = "S", ROGUE = "R", DRUID = "D", MAGE = "M", PRIEST = "I", WARLOCK = "L" }
+local puente = CreateFrame("Frame")
+local cola, porVaciar, reloj, proxima, anterior, repeticiones, serie = {}, false, 0, 25, nil, 0, 0
+local canalNombre, canalClave
+
+local function activo() return WGRosterDB and WGRosterDB.puente and IsInGuild() end
+
+local function limpio(t) return (tostring(t or "?"):gsub("[~>,:|%c]", " ")) end
+
+local function canal()
+  if not canalNombre then
+    local id = (UnitGUID("player") or "0x0"):gsub("^0x", "")
+    canalNombre, canalClave = "WGP" .. id:sub(-8), id:sub(-6)
+  end
+  local n = GetChannelName(canalNombre)
+  if not n or n == 0 then JoinTemporaryChannel(canalNombre, canalClave) return nil end
+  return n
+end
+
+-- Mensajes de 250 letras como mucho: WGC1~serie~parte~total~Zona>Nombre:nivel:clase,...~Zona>...
+local function partes()
+  local zonas, orden = {}, {}
+  for i = 1, GetNumGuildMembers(true) do
+    local nombre, _, _, nivel, _, zona, _, _, enLinea, _, clase = GetGuildRosterInfo(i)
+    if nombre and enLinea then
+      zona = limpio(zona)
+      if not zonas[zona] then zonas[zona] = {}; orden[#orden + 1] = zona end
+      table.insert(zonas[zona], limpio(nombre) .. ":" .. (nivel or 0) .. ":" .. (LETRA[clase or ""] or "?"))
+    end
+  end
+  table.sort(orden)
+  local L, actual = {}, ""
+  for _, z in ipairs(orden) do
+    table.sort(zonas[z])
+    local abierta = false
+    for _, n in ipairs(zonas[z]) do
+      local trozo = abierta and ("," .. n) or ("~" .. z .. ">" .. n)
+      if #actual + #trozo > 225 then
+        L[#L + 1] = actual
+        actual, trozo = "", "~" .. z .. ">" .. n
+      end
+      actual, abierta = actual .. trozo, true
+    end
+  end
+  L[#L + 1] = actual
+  return L
+end
+
+local function anotar()
+  local L = partes()
+  local todo = table.concat(L, "|")
+  -- Si nada cambió, solo se repite cada cinco minutos
+  if todo == anterior and repeticiones < 4 then repeticiones = repeticiones + 1 return end
+  anterior, repeticiones, serie = todo, 0, (serie + 1) % 1000
+  cola = {}
+  for i, t in ipairs(L) do cola[i] = "WGC1~" .. serie .. "~" .. i .. "~" .. #L .. t end
+end
+
+local pedido = false
+puente:RegisterEvent("PLAYER_ENTERING_WORLD")
+puente:RegisterEvent("GUILD_ROSTER_UPDATE")
+puente:RegisterEvent("CHAT_MSG_GUILD")
+puente:SetScript("OnEvent", function(self, evento)
+  if not activo() then return end
+  if evento == "PLAYER_ENTERING_WORLD" then LoggingChat(true)
+  elseif evento == "CHAT_MSG_GUILD" then porVaciar = true
+  elseif pedido then pedido = false; anotar() end
+end)
+
+local envio, vaciado = 0, 0
+puente:SetScript("OnUpdate", function(self, dt)
+  if not activo() then return end
+  reloj, envio, vaciado = reloj + dt, envio + dt, vaciado + dt
+  if reloj >= proxima then reloj, proxima, pedido = 0, 60, true; canal(); GuildRoster() end
+  if cola[1] and envio >= 2 then
+    envio = 0
+    local n = canal()
+    if n then SendChatMessage(table.remove(cola, 1), "CHANNEL", nil, n); porVaciar = true; vaciado = 0 end
+  end
+  -- Apagar y encender el registro obliga al juego a escribir lo que tenga guardado
+  if porVaciar and vaciado >= 4 then porVaciar, vaciado = false, 0; LoggingChat(false); LoggingChat(true) end
+end)
+
+SLASH_WGPUENTE1 = "/wgpuente"
+SlashCmdList["WGPUENTE"] = function()
+  WGRosterDB = WGRosterDB or {}
+  WGRosterDB.puente = not WGRosterDB.puente or nil
+  if WGRosterDB.puente then
+    LoggingChat(true); reloj, proxima, anterior = 0, 3, nil
+    DEFAULT_CHAT_FRAME:AddMessage("|cffC81E2BWG Roster:|r puente con Discord encendido. El chat de hermandad y los conectados se publican mientras EternalBot esté abierto.")
+  else
+    LoggingChat(false); cola = {}
+    if canalNombre then LeaveChannelByName(canalNombre) end
+    DEFAULT_CHAT_FRAME:AddMessage("|cffC81E2BWG Roster:|r puente con Discord apagado.")
+  end
 end

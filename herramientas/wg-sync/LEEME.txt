@@ -18,7 +18,9 @@ La misma clave del paso 1 sirve para las dos webs.
        "Arequipa": ["wg:grupo-aqp"],
        "Otra Hermandad": ["er", "wg:grupo-otro"]
 3. Doble clic en "Iniciar WG Sync.bat" y deja la ventana abierta.
-4. En el juego: /wgroster y luego /reload (o sal del juego). El programa sube el roster en segundos.
+4. En el juego el addon anota el roster solo: al hacer /reload o salir, el programa lo sube en segundos.
+5. Para ver a los conectados en vivo, escribe /wgpuente una vez en el juego (queda encendido).
+   La web de Eternal Reapers se actualiza cada dos minutos mientras juegas.
 
 Notas
 - WoW solo escribe el archivo del addon al hacer /reload o al salir del juego.

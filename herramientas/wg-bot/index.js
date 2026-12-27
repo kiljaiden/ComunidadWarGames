@@ -1,5 +1,5 @@
 /*
-  EternalBot 1.1 · Comunidad Wargames
+  EternalBot 1.2 · Comunidad Wargames
   Comandos: /roster, /eventos, /addons, /web
   Anuncia en un canal lo que se publica en la web (si configuras CANAL_ANUNCIOS).
   Los iconos subidos a la aplicación del bot se usan escribiendo :nombre: en cualquier texto de la web (:tank:, :clase_mago:…).
@@ -8,6 +8,7 @@
 require('dotenv').config();
 const { Client, GatewayIntentBits, REST, Routes, SlashCommandBuilder, EmbedBuilder } = require('discord.js');
 const { createClient } = require('@supabase/supabase-js');
+const { iniciarPuente } = require('./puente');
 
 const E = process.env;
 for (const k of ['DISCORD_TOKEN', 'DISCORD_APP_ID', 'DISCORD_GUILD_ID', 'SUPABASE_URL', 'SUPABASE_ANON_KEY']) {
@@ -91,6 +92,7 @@ client.once('ready', async () => {
   await rest.put(Routes.applicationGuildCommands(E.DISCORD_APP_ID, E.DISCORD_GUILD_ID), { body: comandos });
   console.log('Comandos /roster, /eventos, /addons y /web listos.');
   await cargarIconos().catch((x) => console.error('Iconos:', x.message));
+  if (E.CANAL_CONECTADOS || E.CANAL_CHAT_HERMANDAD) iniciarPuente(client, E, icono).catch((x) => console.error('Puente:', x.message));
   if (E.CANAL_ANUNCIOS) iniciarAnuncios().catch((x) => console.error('Anuncios:', x.message));
 });
 
