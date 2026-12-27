@@ -89,6 +89,9 @@ function seguirCarpeta(ruta, alLeer, alEmpezar) {
   mirar(); return setInterval(mirar, 300);
 }
 
+// EternalBot.exe lee estas señales para sus puntitos; en una ventana normal no se escriben
+const senal = (t) => { if (process.env.ETERNALBOT_APP) console.log(t); };
+
 async function iniciarPuente(client, E, icono, esMiembro = (n, seguro) => !seguro) {
   const canal = async (id, n) => { if (!id) return null; const c = await client.channels.fetch(id).catch((x) => { console.error(`${n}: ${x.message}. ¿EternalBot está en ese Discord y puede ver el canal?`); return null; }); return c && c.isTextBased() ? c : null; };
   const [cCon, cChat] = await Promise.all([canal(E.CANAL_CONECTADOS, 'CANAL_CONECTADOS'), canal(E.CANAL_CHAT_HERMANDAD, 'CANAL_CHAT_HERMANDAD')]);
@@ -114,13 +117,14 @@ async function iniciarPuente(client, E, icono, esMiembro = (n, seguro) => !segur
       const m = est.mensaje && est.canal === cCon.id ? await cCon.messages.fetch(est.mensaje).catch((x) => { if (x.code === 10008) return null; throw x; }) : null;
       if (m) await m.edit(cuerpo);
       else { const n = await cCon.send(cuerpo); est = { canal: cCon.id, mensaje: n.id }; fs.writeFileSync(memoria, JSON.stringify(est)); }
+      senal('@lista');
     } catch (x) { sucio = true; console.error('Conectados:', x.message); }
   };
   const hablar = async () => {
     repasar();
     if (!cChat || !cola.length) return;
     let t = ''; while (cola.length && t.length + cola[0].length < 1900) t += cola.shift() + '\n';
-    await cChat.send({ content: t, allowedMentions: { parse: [] }, flags: 4 }).catch((x) => console.error('Chat de hermandad:', x.message));
+    await cChat.send({ content: t, allowedMentions: { parse: [] }, flags: 4 }).then(() => senal('@chat')).catch((x) => console.error('Chat de hermandad:', x.message));
   };
 
   const L = String(E.CHAT_LOG || '').split(';').map((x) => x.trim()).filter(Boolean);
@@ -130,7 +134,7 @@ async function iniciarPuente(client, E, icono, esMiembro = (n, seguro) => !segur
     const k = ses + '~' + r.autor + '~' + r.serie; if (!partes[k]) { Object.keys(partes).forEach((x) => { if (x.startsWith(ses + '~')) delete partes[x]; }); partes[k] = []; }
     partes[k][r.parte - 1] = r.cuerpo;
     if (partes[k].filter((x) => x !== undefined).length !== r.total) return;
-    Z = leerZonas(partes[k]); hora = cuando; sucio = true; delete partes[k];
+    Z = leerZonas(partes[k]); hora = cuando; sucio = true; delete partes[k]; senal(`@conectados ${[...Z.values()].reduce((a, x) => a + x.length, 0)}`);
     const ahora = new Set(); const d = sesiones.get(ses) || new Map(); Z.forEach((P) => P.forEach((p) => { ahora.add(p.n); d.set(p.n, cuando); })); sesiones.set(ses, d);
     if (antes) { ahora.forEach((n) => { if (!antes.has(n)) movs.push({ n, entra: true, h: cuando }); }); antes.forEach((n) => { if (!ahora.has(n)) movs.push({ n, entra: false, h: cuando }); }); movs = movs.slice(-30); }
     antes = ahora;

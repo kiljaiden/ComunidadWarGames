@@ -1,5 +1,5 @@
 /*
-  EternalBot 1.5 · exclusivo de la hermandad Eternal Reapers
+  EternalBot 1.6 · exclusivo de la hermandad Eternal Reapers
   Comandos: /roster, /eventos, /addons, /web
   Anuncia en un canal lo que se publica en la web (si configuras CANAL_ANUNCIOS).
   Los iconos subidos a la aplicación del bot se usan escribiendo :nombre: en cualquier texto de la web (:tank:, :clase_mago:…).
@@ -14,6 +14,11 @@ const E = process.env;
 for (const k of ['DISCORD_TOKEN', 'DISCORD_APP_ID', 'DISCORD_GUILD_ID', 'SUPABASE_URL', 'SUPABASE_ANON_KEY']) {
   if (!E[k] || /pega_aqui|TU-PROYECTO/.test(E[k])) { console.error(`Falta ${k} en el archivo .env`); process.exit(1); }
 }
+// Un solo EternalBot por PC: dos a la vez repetirían cada mensaje
+const cerrojo = require('net').createServer();
+cerrojo.once('error', () => { console.error('Ya hay otro EternalBot abierto en este PC.'); process.exit(3); });
+cerrojo.listen(47831, '127.0.0.1');
+
 const WEB = (E.WEB_URL || '').replace(/\/$/, '');
 const sb = createClient(E.SUPABASE_URL, E.SUPABASE_ANON_KEY);
 const ROJO = 0xC81E2B, HIELO = 0x38BDF8, AMBAR = 0xF59E0B;

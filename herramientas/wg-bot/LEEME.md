@@ -23,3 +23,7 @@ El bot solo lee datos públicos de la web (clave anon de Supabase). No puede cam
 
 ## 3. Dejarlo encendido
 El bot solo responde mientras el programa esté corriendo. Puedes dejarlo en tu PC o subirlo a un servidor que funcione las 24 horas (un VPS o un servicio de alojamiento para bots de Node.js). Usa siempre las mismas variables del `.env`.
+
+## Programa para Windows (sin ventana negra)
+
+`programa/Crear programa.bat` crea `EternalBot.exe` en esta carpeta con el compilador que ya trae Windows. Lleva el bot en segundo plano, con un icono junto al reloj, y dos puntitos: **Chat de hermandad** y **Conectados** (verde = llegan datos del juego). Si al lado existe la carpeta `WGSync`, también la pone en marcha. La X solo lo esconde; para cerrarlo, clic derecho en el icono y «Salir».
