@@ -1,5 +1,5 @@
 /*
-  EternalBot 1.3 · exclusivo de la hermandad Eternal Reapers
+  EternalBot 1.4 · exclusivo de la hermandad Eternal Reapers
   Comandos: /roster, /eventos, /addons, /web
   Anuncia en un canal lo que se publica en la web (si configuras CANAL_ANUNCIOS).
   Los iconos subidos a la aplicación del bot se usan escribiendo :nombre: en cualquier texto de la web (:tank:, :clase_mago:…).
@@ -84,6 +84,18 @@ async function cmdAddons(it) {
   return it.editReply({ embeds: [e] });
 }
 
+// Roster de Eternal Reapers que sube WG Sync: sirve para saber quién es de la hermandad
+let MIEMBROS = new Set();
+async function cargarMiembros() {
+  try {
+    const { data, error } = await sb.from('registros').select('datos').eq('sitio', 'er').eq('col', 'datos').eq('id', 'roster').maybeSingle();
+    if (error) throw error;
+    if (data && data.datos && data.datos.gremio === 'Eternal Reapers') MIEMBROS = new Set((data.datos.lista || []).map((x) => x.n));
+    console.log(`${MIEMBROS.size} miembros de Eternal Reapers cargados.`);
+  } catch (x) { console.error('Miembros:', x.message); }
+  setTimeout(cargarMiembros, MIEMBROS.size ? 15 * 60e3 : 30e3);
+}
+
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
 client.once('ready', async () => {
@@ -92,7 +104,7 @@ client.once('ready', async () => {
   await rest.put(Routes.applicationGuildCommands(E.DISCORD_APP_ID, E.DISCORD_GUILD_ID), { body: comandos });
   console.log('Comandos /roster, /eventos, /addons y /web listos.');
   await cargarIconos().catch((x) => console.error('Iconos:', x.message));
-  if (E.CANAL_CONECTADOS || E.CANAL_CHAT_HERMANDAD) iniciarPuente(client, E, icono).catch((x) => console.error('Puente:', x.message));
+  if (E.CANAL_CONECTADOS || E.CANAL_CHAT_HERMANDAD) cargarMiembros().then(() => iniciarPuente(client, E, icono, (n) => MIEMBROS.has(n))).catch((x) => console.error('Puente:', x.message));
   if (E.CANAL_ANUNCIOS) iniciarAnuncios().catch((x) => console.error('Anuncios:', x.message));
 });
 

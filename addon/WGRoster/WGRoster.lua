@@ -1,4 +1,4 @@
--- WG Roster 1.5 · Comunidad Wargames
+-- WG Roster 1.6 · Comunidad Wargames
 -- Exporta el roster de tu hermandad (WoW 3.3.5) en un texto que se pega en el Panel de la web.
 -- Uso: /wgroster  -> se abre una ventana con el texto ya seleccionado. Copia con Ctrl+C.
 -- No exporta notas de oficial ni notas públicas: solo nombre, nivel, clase, rango, si está en línea y la raza.
@@ -376,13 +376,14 @@ end
 -- ---------------------------------------------------------------------------
 -- Puente con Discord (EternalBot). Apagado por defecto: /wgpuente lo enciende.
 -- El juego no puede conectarse a internet: escribe en Logs\WoWChatLog.txt y el
--- bot lee ese archivo. La lista de conectados se anota en un canal privado con
--- contraseña donde solo estás tú, para que el juego la guarde en el registro.
+-- bot lee ese archivo. La lista de conectados se manda por el canal oculto
+-- «Wargames», el mismo que ya usan los demás addons: no se crea ningún canal nuevo.
 -- ---------------------------------------------------------------------------
 local LETRA = { WARRIOR = "W", PALADIN = "P", DEATHKNIGHT = "K", HUNTER = "H", SHAMAN = "S", ROGUE = "R", DRUID = "D", MAGE = "M", PRIEST = "I", WARLOCK = "L" }
 local puente = CreateFrame("Frame")
 local cola, porVaciar, reloj, proxima, anterior, repeticiones, serie = {}, false, 0, 25, nil, 0, 0
-local canalNombre, canalClave
+local vaciarLista
+if WargamesCanal then WargamesCanal:Soltar("WGRoster") end -- solo se usa con el puente encendido
 
 -- El puente queda atado a la hermandad donde se encendió: con personajes de otra no envía nada
 local function activo()
@@ -393,14 +394,11 @@ end
 
 local function limpio(t) return (tostring(t or "?"):gsub("[~>,:|%c]", " ")) end
 
-local function canal()
-  if not canalNombre then
-    local id = (UnitGUID("player") or "0x0"):gsub("^0x", "")
-    canalNombre, canalClave = "WGP" .. id:sub(-8), id:sub(-6)
-  end
-  local n = GetChannelName(canalNombre)
-  if not n or n == 0 then JoinTemporaryChannel(canalNombre, canalClave) return nil end
-  return n
+-- Las versiones 1.4 y 1.5 creaban un canal propio: se sale de él para dejar el hueco libre
+local function quitarCanalViejo()
+  local id = (UnitGUID("player") or "0x0"):gsub("^0x", "")
+  local viejo = "WGP" .. id:sub(-8)
+  if (GetChannelName(viejo) or 0) ~= 0 then LeaveChannelByName(viejo) end
 end
 
 -- Mensajes de 250 letras como mucho: WGC2~serie~parte~total~Hermandad~Zona>Nombre:nivel:clase,...~Zona>...
@@ -438,8 +436,8 @@ local function anotar()
   -- Si nada cambió, solo se repite cada cinco minutos
   if todo == anterior and repeticiones < 4 then repeticiones = repeticiones + 1 return end
   anterior, repeticiones, serie = todo, 0, (serie + 1) % 1000
-  cola = {}
-  for i, t in ipairs(L) do cola[i] = "WGC2~" .. serie .. "~" .. i .. "~" .. #L .. "~" .. limpio(WGRosterDB.puente) .. t end
+  for i, t in ipairs(L) do cola[#cola + 1] = "WGC2~" .. serie .. "~" .. i .. "~" .. #L .. "~" .. limpio(WGRosterDB.puente) .. t end
+  vaciarLista = #L * 1.5 + 4
 end
 
 local pedido = false
@@ -457,11 +455,18 @@ local envio, vaciado = 0, 0
 puente:SetScript("OnUpdate", function(self, dt)
   if not activo() then return end
   reloj, envio, vaciado = reloj + dt, envio + dt, vaciado + dt
-  if reloj >= proxima then reloj, proxima, pedido = 0, 60, true; canal(); GuildRoster() end
-  if cola[1] and envio >= 2 then
+  if reloj >= proxima then reloj, proxima, pedido = 0, 60, true; quitarCanalViejo(); GuildRoster() end
+  if cola[1] and envio >= 1 then
     envio = 0
-    local n = canal()
-    if n then SendChatMessage(table.remove(cola, 1), "CHANNEL", nil, n); porVaciar = true; vaciado = 0 end
+    local C = WargamesCanal
+    if C then
+      C:Usar("WGRoster")
+      if C:Indice() then for _, m in ipairs(cola) do C:Enviar(m) end; cola = {} end
+    end
+  end
+  if vaciarLista and not cola[1] then
+    vaciarLista = vaciarLista - dt
+    if vaciarLista <= 0 then vaciarLista, porVaciar = nil, true end
   end
   -- Apagar y encender el registro obliga al juego a escribir lo que tenga guardado
   if porVaciar and vaciado >= 4 then porVaciar, vaciado = false, 0; LoggingChat(false); LoggingChat(true) end
@@ -478,7 +483,8 @@ SlashCmdList["WGPUENTE"] = function()
     DEFAULT_CHAT_FRAME:AddMessage("|cffC81E2BWG Roster:|r puente con Discord encendido solo para " .. guild .. ". El chat de hermandad y los conectados se publican mientras EternalBot esté abierto.")
   else
     LoggingChat(false); cola = {}
-    if canalNombre then LeaveChannelByName(canalNombre) end
+    quitarCanalViejo()
+    if WargamesCanal then WargamesCanal:Soltar("WGRoster") end
     DEFAULT_CHAT_FRAME:AddMessage("|cffC81E2BWG Roster:|r puente con Discord apagado.")
   end
 end

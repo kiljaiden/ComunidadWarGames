@@ -19,11 +19,12 @@ const sinFormato = (t) => t.replace(/([\\*_~`|>#[\]()<])/g, '\\$1');
 function leerLinea(linea) {
   const m = linea.replace(/\r$/, '').match(/^\d{1,2}\/\d{1,2} \d{2}:\d{2}:\d{2}\.\d{3}\s{2}(.*)$/);
   if (!m) return null;
-  const x = m[1].match(/^(?:\|Hchannel:[^|]*\|h)?\[([^\]]+)\](?:\|h)? (.+?): (.*)$/);
+  const x = m[1].match(/^(?:\|Hchannel:([^|]*)\|h)?\[([^\]]+)\](?:\|h)? (.+?): (.*)$/);
   if (!x) return null;
-  const canal = x[1], autor = quitarCodigos(x[2]).replace(/^(<[^>]*>|\[|\])+|\]$/g, '').trim(), texto = x[3];
-  if (/^(Hermandad|Guild)$/i.test(canal)) return { tipo: 'chat', autor, texto: quitarCodigos(texto) };
-  if (/^\d+\. WGP[0-9A-F]{8}$/i.test(canal)) {
+  const tipo = (x[1] || '').toUpperCase(), canal = x[2], autor = quitarCodigos(x[3]).replace(/^(<[^>]*>|\[|\])+|\]$/g, '').trim(), texto = x[4];
+  // La marca interna GUILD no cambia aunque un addon abrevie el nombre del canal a [H]
+  if (tipo === 'GUILD' || (!tipo && /^(Hermandad|Guild)$/i.test(canal))) return { tipo: 'chat', autor, texto: quitarCodigos(texto) };
+  if (!tipo.startsWith('GUILD') && /^\d+\. Wargames$/i.test(canal)) {
     const w = texto.match(/^WGC2~(\d+)~(\d+)~(\d+)~([^~]*)(~.*)?$/);
     if (w) return { tipo: 'lista', autor, serie: +w[1], parte: +w[2], total: +w[3], gremio: w[4], cuerpo: w[5] || '' };
   }
@@ -41,7 +42,7 @@ function leerZonas(cuerpos) {
   return Z;
 }
 
-function tarjeta(Z, hora, icono) {
+function tarjeta(Z, hora, icono, movs = []) {
   const zonas = [...Z.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
   const total = zonas.reduce((s, z) => s + z[1].length, 0);
   const viejo = Date.now() - hora > CADUCA;
@@ -51,7 +52,9 @@ function tarjeta(Z, hora, icono) {
     if (d.length + t.length > 3800) faltan += L.length; else d += t;
   }
   if (faltan) d += `…y ${faltan} más.`;
+  const M = movs.slice(-10).reverse().map((m) => `${m.entra ? '🟢' : '🔴'} ${sinFormato(m.n)} ${m.entra ? 'se conectó' : 'se desconectó'} <t:${Math.floor(m.h / 1000)}:R>`).join('\n');
   return {
+    fields: M ? [{ name: 'Últimas entradas y salidas', value: M }] : [],
     color: viejo ? 0x6b7280 : 0x22c55e,
     title: viejo ? 'Conectados: sin datos ahora mismo' : `Conectados: ${total}`,
     description: (viejo ? `El juego dejó de enviar datos <t:${Math.floor(hora / 1000)}:R>. Esto es lo último que se vio.\n\n` : '') + (d || 'Nadie conectado.'),
@@ -59,44 +62,53 @@ function tarjeta(Z, hora, icono) {
   };
 }
 
-// Sigue el archivo desde el final: lo antiguo nunca se publica
-function seguir(archivo, alLeer) {
-  let pos = null, resto = '', dec = new StringDecoder('utf8'), ocupado = false;
-  return setInterval(async () => {
+// El juego crea un registro por sesión («2026-12-26-19.28.20 WoWChatLog.txt») o usa siempre WoWChatLog.txt.
+// Se siguen todos los de la carpeta; de los que ya existían solo se lee lo nuevo, y el chat antiguo nunca se publica.
+function seguirCarpeta(ruta, alLeer, alEmpezar) {
+  const dir = /\.txt$/i.test(ruta) ? path.dirname(ruta) : ruta; const A = new Map(); let ocupado = false, primera = true;
+  const leer = async (f, desde, max) => { const h = await fs.promises.open(f, 'r'); try { const b = Buffer.alloc(max); const { bytesRead } = await h.read(b, 0, max, desde); return b.subarray(0, bytesRead); } finally { await h.close(); } };
+  const mirar = async () => {
     if (ocupado) return; ocupado = true;
     try {
-      const s = await fs.promises.stat(archivo).catch(() => null);
-      if (!s) { if (pos === null) pos = 0; return; }
-      if (pos === null) { pos = s.size; return; }
-      if (s.size < pos) { pos = 0; resto = ''; dec = new StringDecoder('utf8'); }
-      if (s.size === pos) return;
-      const f = await fs.promises.open(archivo, 'r');
-      try {
-        const b = Buffer.alloc(Math.min(s.size - pos, 1 << 20)); const { bytesRead } = await f.read(b, 0, b.length, pos);
-        pos += bytesRead; const L = (resto + dec.write(b.subarray(0, bytesRead))).split('\n'); resto = L.pop(); L.forEach(alLeer);
-      } finally { await f.close(); }
-    } catch (x) { console.error('Puente:', x.message); } finally { ocupado = false; }
-  }, 2000);
+      const N = (await fs.promises.readdir(dir)).filter((n) => /WoWChatLog\.txt$/i.test(n));
+      for (const n of N) {
+        const f = path.join(dir, n); const s = await fs.promises.stat(f).catch(() => null); if (!s) continue;
+        let a = A.get(n);
+        if (!a) {
+          a = { pos: primera ? s.size : 0, resto: '', dec: new StringDecoder('utf8') }; A.set(n, a);
+          if (primera && Date.now() - s.mtimeMs < CADUCA) { const m = Math.min(s.size, 262144); (await leer(f, s.size - m, m)).toString('utf8').split('\n').slice(1).forEach((l) => alEmpezar(l, n, s.mtimeMs)); }
+        }
+        if (s.size < a.pos) { a.pos = 0; a.resto = ''; a.dec = new StringDecoder('utf8'); }
+        if (s.size === a.pos) continue;
+        const b = await leer(f, a.pos, Math.min(s.size - a.pos, 1 << 20)); a.pos += b.length;
+        const L = (a.resto + a.dec.write(b)).split('\n'); a.resto = L.pop(); L.forEach((l) => alLeer(l, n));
+      }
+      primera = false;
+    } catch (x) { if (x.code !== 'ENOENT') console.error('Puente:', x.message); } finally { ocupado = false; }
+  };
+  mirar(); return setInterval(mirar, 2000);
 }
 
-async function iniciarPuente(client, E, icono) {
+async function iniciarPuente(client, E, icono, esMiembro = () => true) {
   const canal = async (id, n) => { if (!id) return null; const c = await client.channels.fetch(id).catch((x) => { console.error(`${n}: ${x.message}. ¿EternalBot está en ese Discord y puede ver el canal?`); return null; }); return c && c.isTextBased() ? c : null; };
   const [cCon, cChat] = await Promise.all([canal(E.CANAL_CONECTADOS, 'CANAL_CONECTADOS'), canal(E.CANAL_CHAT_HERMANDAD, 'CANAL_CHAT_HERMANDAD')]);
   if (!cCon && !cChat) return;
   const memoria = path.join(__dirname, 'puente-estado.json');
   let est = {}; try { est = JSON.parse(fs.readFileSync(memoria, 'utf8')); } catch (x) { /* primera vez */ }
   const HERMANDAD = E.HERMANDAD || 'Eternal Reapers';
-  let dentro = new Map(), espera = [];
+  const sesiones = new Map(); let espera = [], movs = [], antes = null;
   // Conectados de la hermandad vistos hace poco. Lo que no se puede confirmar en 90 s se descarta.
-  const esDeCasa = (n) => Date.now() - (dentro.get(n) || 0) < CADUCA;
-  const repasar = () => { espera = espera.filter((m) => { if (esDeCasa(m.autor)) { cola.push(m.t); return false; } return Date.now() - m.h < 90e3; }); };
-  let Z = null, hora = 0, partes = {}, sucio = false, eraViejo = false, cola = [];
+  // Cada archivo es una sesión de juego: vale solo si ESA sesión envió hace poco la lista de la hermandad.
+  const esDeCasa = (n, ses) => Date.now() - ((sesiones.get(ses) || new Map()).get(n) || 0) < CADUCA;
+  const repasar = () => { espera = espera.filter((m) => { if (esDeCasa(m.autor, m.ses)) { cola.push(m.t); return false; } return Date.now() - m.h < 90e3; }); };
+  const partes = {};
+  let Z = null, hora = 0, sucio = false, eraViejo = false, cola = [];
 
   const pintar = async () => {
     if (!cCon || !Z) return;
     const viejo = Date.now() - hora > CADUCA; if (!sucio && viejo === eraViejo) return;
     sucio = false; eraViejo = viejo;
-    const cuerpo = { embeds: [tarjeta(Z, hora, icono)], allowedMentions: { parse: [] } };
+    const cuerpo = { embeds: [tarjeta(Z, hora, icono, movs)], allowedMentions: { parse: [] } };
     try {
       const m = est.mensaje && est.canal === cCon.id ? await cCon.messages.fetch(est.mensaje).catch((x) => { if (x.code === 10008) return null; throw x; }) : null;
       if (m) await m.edit(cuerpo);
@@ -112,14 +124,21 @@ async function iniciarPuente(client, E, icono) {
 
   const L = String(E.CHAT_LOG || '').split(';').map((x) => x.trim()).filter(Boolean);
   if (!L.length) return console.error('Puente: falta CHAT_LOG en el .env');
-  L.forEach((a) => seguir(a, (linea) => {
-    const r = leerLinea(linea); if (!r) return;
-    if (r.tipo === 'chat') { if (cChat) espera.push({ autor: r.autor, h: Date.now(), t: `**\\[Chat de Hermandad en el Juego\\] ${sinFormato(r.autor)}:** ${sinFormato(r.texto).slice(0, 600)}` }); return; }
-    if (r.gremio !== HERMANDAD) return;
-    const k = r.autor + '~' + r.serie; if (!partes[k]) partes = { [k]: [] };
+  const lista = (r, ses, cuando) => {
+    if (r.gremio !== HERMANDAD || !esMiembro(r.autor)) return; // el canal es compartido: solo vale la lista de un miembro
+    const k = ses + '~' + r.autor + '~' + r.serie; if (!partes[k]) { Object.keys(partes).forEach((x) => { if (x.startsWith(ses + '~')) delete partes[x]; }); partes[k] = []; }
     partes[k][r.parte - 1] = r.cuerpo;
-    if (partes[k].filter((x) => x !== undefined).length === r.total) { Z = leerZonas(partes[k]); hora = Date.now(); Z.forEach((P) => P.forEach((p) => dentro.set(p.n, hora))); sucio = true; partes = {}; }
-  }));
+    if (partes[k].filter((x) => x !== undefined).length !== r.total) return;
+    Z = leerZonas(partes[k]); hora = cuando; sucio = true; delete partes[k];
+    const ahora = new Set(); const d = sesiones.get(ses) || new Map(); Z.forEach((P) => P.forEach((p) => { ahora.add(p.n); d.set(p.n, cuando); })); sesiones.set(ses, d);
+    if (antes) { ahora.forEach((n) => { if (!antes.has(n)) movs.push({ n, entra: true, h: cuando }); }); antes.forEach((n) => { if (!ahora.has(n)) movs.push({ n, entra: false, h: cuando }); }); movs = movs.slice(-30); }
+    antes = ahora;
+  };
+  L.forEach((a) => seguirCarpeta(a, (linea, ses) => {
+    const r = leerLinea(linea); if (!r) return;
+    if (r.tipo === 'lista') return lista(r, ses, Date.now());
+    if (cChat) espera.push({ ses, autor: r.autor, h: Date.now(), t: `**\\[Chat de Hermandad en el Juego\\] ${sinFormato(r.autor)}:** ${sinFormato(r.texto).slice(0, 600)}` });
+  }, (linea, ses, cuando) => { const r = leerLinea(linea); if (r && r.tipo === 'lista') lista(r, ses, cuando); }));
   setInterval(hablar, 3000); setInterval(pintar, 15000);
   console.log(`Puente con el juego activo:${cCon ? ' conectados en #' + cCon.name : ''}${cChat ? ' chat en #' + cChat.name : ''}`);
 }

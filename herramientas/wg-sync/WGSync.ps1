@@ -1,12 +1,12 @@
 ﻿<#
-  WG Sync 1.4 · Comunidad Wargames
+  WG Sync 1.5 · Comunidad Wargames
   Sube el roster y el banco de hermandad que anota el addon WG Roster a tus webs (Supabase).
 
   Cómo funciona:
     1. El addon anota el roster solo, y el banco de hermandad cuando lo abres.
     2. WoW escribe el archivo al salir del juego o al hacer /reload; este programa lo ve y lo sube a la web.
     3. Con /wgpuente encendido, los conectados y su zona se actualizan cada dos minutos mientras juegas
-       (se leen de Logs\WoWChatLog.txt; el chat no se sube).
+       (se leen de Logs\*WoWChatLog.txt; el chat no se sube).
 
   Configura config.json (está al lado de este archivo) y abre "Iniciar WG Sync.bat".
   Con -UnaVez sube el último roster y se cierra.
@@ -26,7 +26,11 @@ function Buscar-Archivo {
   Get-ChildItem -Path $wtf -Directory | ForEach-Object {
     $f = Join-Path $_.FullName 'SavedVariables\WGRoster.lua'
     if (Test-Path $f) { Get-Item $f }
-  } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  } | Sort-Object LastWriteTime -Descending | Where-Object {
+    # Con varias cuentas, solo valen los archivos de las hermandades de config.json
+    $g = [regex]::Match((Get-Content $_.FullName -Raw -Encoding UTF8), '"WGR1;([^;]*);').Groups[1].Value
+    $g -and ($cfg.Hermandades.PSObject.Properties.Name -contains $g)
+  } | Select-Object -First 1
 }
 
 function Leer-Roster($ruta) {
@@ -114,21 +118,27 @@ function Subir($roster, [switch]$EnVivo) {
 }
 
 # --- Conectados en vivo: el addon los anota en un canal privado y el juego los escribe en el registro de chat ---
-$script:pos = -1; $script:partes = @{}; $script:enVivo = $null
+$script:pos = @{}; $script:primera = $true; $script:partes = @{}; $script:enVivo = $null
 function Leer-EnVivo {
-  $log = Join-Path $cfg.CarpetaWoW 'Logs\WoWChatLog.txt'
-  if (-not (Test-Path $log)) { if ($script:pos -lt 0) { $script:pos = 0 }; return }
+  # Un registro por sesión: «2026-12-26-19.28.20 WoWChatLog.txt» (o WoWChatLog.txt en otros clientes)
+  $L = @(Get-ChildItem -Path (Join-Path $cfg.CarpetaWoW 'Logs') -Filter '*WoWChatLog.txt' -ErrorAction SilentlyContinue)
+  foreach ($a in $L) { Leer-Registro $a.FullName }
+  $script:primera = $false
+}
+function Leer-Registro($log) {
   $fs = New-Object IO.FileStream($log, [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]'ReadWrite,Delete'))
   try {
-    if ($script:pos -lt 0) { $script:pos = $fs.Length; return }   # lo antiguo no cuenta
-    if ($fs.Length -lt $script:pos) { $script:pos = 0 }
-    $n = [int][Math]::Min($fs.Length - $script:pos, 4MB); if ($n -le 0) { return }
-    $b = New-Object byte[] $n; [void]$fs.Seek($script:pos, 'Begin'); $n = $fs.Read($b, 0, $n)
+    if (-not $script:pos.ContainsKey($log)) { $script:pos[$log] = $(if ($script:primera) { $fs.Length } else { [long]0 }) }   # lo antiguo no cuenta
+    if ($fs.Length -lt $script:pos[$log]) { $script:pos[$log] = [long]0 }
+    $n = [int][Math]::Min($fs.Length - $script:pos[$log], 4MB); if ($n -le 0) { return }
+    $b = New-Object byte[] $n; [void]$fs.Seek($script:pos[$log], 'Begin'); $n = $fs.Read($b, 0, $n)
     $fin = [Array]::LastIndexOf($b, [byte]10, $n - 1); if ($fin -lt 0) { return }
-    $script:pos += $fin + 1
+    $script:pos[$log] += $fin + 1
     $texto = [Text.Encoding]::UTF8.GetString($b, 0, $fin + 1)
   } finally { $fs.Dispose() }
-  foreach ($m in [regex]::Matches($texto, '(?m)^\d{1,2}/\d{1,2} [\d:.]+\s{2}(?:\|Hchannel:[^|]*\|h)?\[\d+\. WGP[0-9A-F]{8}\](?:\|h)? [^:]+: WGC2~(\d+)~(\d+)~(\d+)~([^~\r\n]*)([^\r\n]*)')) {
+  foreach ($m in [regex]::Matches($texto, '(?im)^\d{1,2}/\d{1,2} [\d:.]+\s{2}(?:\|Hchannel:[^|]*\|h)?\[\d+\. Wargames\](?:\|h)? (?<autor>[^:]+): WGC2~(\d+)~(\d+)~(\d+)~([^~\r\n]*)([^\r\n]*)')) {
+    if (-not ($cfg.Hermandades.PSObject.Properties.Name -contains $m.Groups[4].Value)) { continue }
+    if (-not $script:nombres -or -not $script:nombres.ContainsKey($m.Groups['autor'].Value.Trim())) { continue }  # solo de un miembro
     $serie = $m.Groups[1].Value; $total = [int]$m.Groups[3].Value
     if (-not $script:partes.ContainsKey($serie)) { $script:partes = @{ $serie = @{} } }
     $script:partes[$serie][[int]$m.Groups[2].Value] = $m.Groups[5].Value
@@ -163,7 +173,7 @@ while ($true) {
     if (-not $f) { Escribir 'Aún no hay roster guardado. Entra al juego con el addon WG Roster y luego usa /reload o sal.' 'DarkGray' }
     elseif ($f.LastWriteTime -gt $ultimo) {
       $r = Leer-Roster $f.FullName
-      if ($r) { $base = $r }
+      if ($r) { $base = $r; $script:nombres = @{}; foreach ($x in $r.lista) { $script:nombres[$x.n] = 1 } }
       if ($r) { if ($r.fecha -ne $ultimoRoster) { Subir $r; $ultimoRoster = $r.fecha } } else { Escribir 'El archivo de WG Roster no tiene un roster válido.' 'Yellow' }
       $b = Leer-Banco $f.FullName
       if ($b -and $b.texto -ne $ultimoBanco) { Subir-Banco $b; $ultimoBanco = $b.texto }
