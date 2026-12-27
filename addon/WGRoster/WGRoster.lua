@@ -1,4 +1,4 @@
--- WG Roster 1.7 · Comunidad Wargames
+-- WG Roster 1.8 · Comunidad Wargames
 -- Exporta el roster de tu hermandad (WoW 3.3.5) en un texto que se pega en el Panel de la web.
 -- Uso: /wgroster  -> se abre una ventana con el texto ya seleccionado. Copia con Ctrl+C.
 -- No exporta notas de oficial ni notas públicas: solo nombre, nivel, clase, rango, si está en línea y la raza.
@@ -374,7 +374,8 @@ SlashCmdList["WGROSTER"] = function()
 end
 
 -- ---------------------------------------------------------------------------
--- Puente con Discord (EternalBot). Apagado por defecto: /wgpuente lo enciende.
+-- Puente con Discord (EternalBot). /wgpuente on lo enciende y queda guardado.
+-- Si existe Auto.lua (solo en el PC del bot) se enciende solo con los personajes de esa hermandad.
 -- El juego no puede conectarse a internet: escribe en Logs\WoWChatLog.txt y el
 -- bot lee ese archivo. La lista de conectados se manda por el canal oculto
 -- «Wargames», el mismo que ya usan los demás addons: no se crea ningún canal nuevo.
@@ -387,7 +388,10 @@ if WargamesCanal then WargamesCanal:Soltar("WGRoster") end -- solo se usa con el
 
 -- El puente queda atado a la hermandad donde se encendió: con personajes de otra no envía nada
 local function activo()
-  if not (WGRosterDB and WGRosterDB.puente and IsInGuild()) then return false end
+  if not IsInGuild() then return false end
+  WGRosterDB = WGRosterDB or {}
+  if WGRosterAuto and not WGRosterDB.puente and not WGRosterDB.apagado and GetGuildInfo("player") == WGRosterAuto then WGRosterDB.puente = WGRosterAuto end
+  if not WGRosterDB.puente then return false end
   if WGRosterDB.puente == true then WGRosterDB.puente = "Eternal Reapers" end
   return GetGuildInfo("player") == WGRosterDB.puente
 end
@@ -469,8 +473,10 @@ puente:SetScript("OnEvent", function(self, evento, texto)
 end)
 
 local envio, vaciado = 0, 0
+local anotando
 puente:SetScript("OnUpdate", function(self, dt)
   if not activo() then return end
+  if not anotando then anotando = true; LoggingChat(true) end
   reloj, envio, vaciado = reloj + dt, envio + dt, vaciado + dt
   if reloj >= proxima then reloj, proxima, pedido = 0, 60, true; quitarCanalViejo(); GuildRoster() end
   if cola[1] and envio >= 1 then
@@ -490,18 +496,23 @@ puente:SetScript("OnUpdate", function(self, dt)
 end)
 
 SLASH_WGPUENTE1 = "/wgpuente"
-SlashCmdList["WGPUENTE"] = function()
+SlashCmdList["WGPUENTE"] = function(orden)
+  local function di(t) DEFAULT_CHAT_FRAME:AddMessage("|cffC81E2BWG Roster:|r " .. t) end
   WGRosterDB = WGRosterDB or {}
-  local guild = GetGuildInfo("player")
-  if not guild then DEFAULT_CHAT_FRAME:AddMessage("|cffC81E2BWG Roster:|r no perteneces a una hermandad.") return end
-  if activo() then WGRosterDB.puente = nil else WGRosterDB.puente = guild end
-  if WGRosterDB.puente then
-    LoggingChat(true); reloj, proxima, anterior = 0, 3, nil
-    DEFAULT_CHAT_FRAME:AddMessage("|cffC81E2BWG Roster:|r puente con Discord encendido solo para " .. guild .. ". El chat de hermandad y los conectados se publican mientras EternalBot esté abierto.")
-  else
-    LoggingChat(false); cola = {}
+  orden = (orden or ""):lower():gsub("%s", "")
+  if orden == "off" then
+    WGRosterDB.puente, WGRosterDB.apagado = nil, true
+    LoggingChat(false); cola, anotando = {}, nil
     quitarCanalViejo()
     if WargamesCanal then WargamesCanal:Soltar("WGRoster") end
-    DEFAULT_CHAT_FRAME:AddMessage("|cffC81E2BWG Roster:|r puente con Discord apagado.")
+    return di("puente con Discord apagado. Para encenderlo: /wgpuente on")
   end
+  local guild = GetGuildInfo("player")
+  if orden == "on" then
+    if not guild then return di("no perteneces a una hermandad.") end
+    WGRosterDB.puente, WGRosterDB.apagado = guild, nil
+    LoggingChat(true); reloj, proxima, anterior = 0, 3, nil
+  end
+  if activo() then di("puente con Discord |cff40d06eencendido|r para " .. guild .. ". Se queda puesto; para apagarlo: /wgpuente off")
+  else di("puente con Discord apagado para este personaje. Para encenderlo: /wgpuente on") end
 end

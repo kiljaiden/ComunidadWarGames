@@ -1,5 +1,5 @@
 /*
-  EternalBot 1.6 · exclusivo de la hermandad Eternal Reapers
+  EternalBot 1.7 · exclusivo de la hermandad Eternal Reapers
   Comandos: /roster, /eventos, /addons, /web
   Anuncia en un canal lo que se publica en la web (si configuras CANAL_ANUNCIOS).
   Los iconos subidos a la aplicación del bot se usan escribiendo :nombre: en cualquier texto de la web (:tank:, :clase_mago:…).

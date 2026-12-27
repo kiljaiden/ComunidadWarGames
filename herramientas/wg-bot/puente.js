@@ -105,6 +105,14 @@ async function iniciarPuente(client, E, icono, esMiembro = (n, seguro) => !segur
   const esDeCasa = (n, ses) => Date.now() - ((sesiones.get(ses) || new Map()).get(n) || 0) < CADUCA;
   const sesionDeCasa = (ses) => Date.now() - Math.max(0, ...(sesiones.get(ses) || new Map()).values()) < CADUCA;
   const repasar = () => { espera = espera.filter((m) => { if (esDeCasa(m.autor, m.ses) || (sesionDeCasa(m.ses) && esMiembro(m.autor, true))) { cola.push(m.t); return false; } return Date.now() - m.h < 90e3; }); };
+  // Con dos cuentas de la hermandad abiertas a la vez, cada mensaje está en los dos registros: solo vale el primero
+  let vistos = [];
+  const repetido = (r, ses) => {
+    const h = Date.now(); vistos = vistos.filter((v) => h - v.h < 60e3);
+    const v = vistos.find((x) => x.autor === r.autor && x.texto === r.texto && !x.ses.has(ses));
+    if (v) { v.ses.add(ses); return true; }
+    vistos.push({ autor: r.autor, texto: r.texto, h, ses: new Set([ses]) }); return false;
+  };
   const partes = {};
   let Z = null, hora = 0, sucio = false, eraViejo = false, cola = [];
 
@@ -142,6 +150,7 @@ async function iniciarPuente(client, E, icono, esMiembro = (n, seguro) => !segur
   L.forEach((a) => seguirCarpeta(a, (linea, ses) => {
     const r = leerLinea(linea); if (!r) return;
     if (r.tipo === 'lista') return lista(r, ses, Date.now());
+    if (repetido(r, ses)) return;
     if (cChat) espera.push({ ses, autor: r.autor, h: Date.now(), t: `**\\[Chat de Hermandad en el Juego\\] ${sinFormato(r.autor)}:** ${sinFormato(r.texto).slice(0, 600)}` });
   }, (linea, ses, cuando) => { const r = leerLinea(linea); if (r && r.tipo === 'lista') lista(r, ses, cuando); }));
   setInterval(hablar, 700); setInterval(pintar, 5000);
